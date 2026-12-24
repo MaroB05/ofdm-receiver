@@ -1,0 +1,5 @@
+Hello from the OFDM transmitter!
+This text is split into packets, protected with a rate 1/2 convolutional code,
+mapped to QPSK and sent over 52 subcarriers, as described in IEEE 802.11a.
+مرحبا means hello.
+Joy, bright spark of divinity, daughter of Elysium.
