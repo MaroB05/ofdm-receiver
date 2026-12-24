@@ -4,7 +4,10 @@ function [rx, truth] = apply_channel(x, ch, packetIndex)
 %   selects an independent channel and noise realization for each packet;
 %   the same ch and packetIndex always give the same output.
 %   truth holds the values a receiver should estimate. packetStart is the
-%   1-based index of the first packet sample at zero path delay.
+%   1-based index of the first packet sample at zero path delay. The exact
+%   impulse response at output sample n is pathGains(n,:)*filterCoefficients
+%   (pathGains has a single row when the channel is fixed).
+validate_channel_config(ch);
 stream = RandStream('Threefry', 'Seed',ch.seed);
 stream.Substream = 2*packetIndex - 1;
 fadingSeed = randi(stream, [0 2^31-1]);
@@ -13,7 +16,7 @@ padded = [zeros(ch.padBefore,1); x; zeros(ch.padAfter,1)];
 switch char(ch.fading)
     case 'none'
         y = padded;
-        fade = struct('filterDelay',0, 'pathDelays',0, 'pathGains',1);
+        fade = struct('filterDelay',0, 'pathDelays',0, 'pathGains',1, 'filterCoefficients',1);
     case 'static'
         [y, fade] = fade_static(padded, ch.static);
     case 'tgn'
@@ -46,4 +49,5 @@ truth.noiseVar = noiseVar;
 truth.pathDelays = fade.pathDelays;
 truth.pathGains = fade.pathGains;
 truth.filterDelay = fade.filterDelay;
+truth.filterCoefficients = fade.filterCoefficients;
 end

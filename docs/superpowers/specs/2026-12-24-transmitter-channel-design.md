@@ -81,7 +81,7 @@ Order: timing offset → fading → CFO → AWGN. The standard does not define a
 - **SNR** is the transmitted packet's average power divided by noise power, per time sample. It does not change when the packet fades. SNR per active subcarrier is 10·log₁₀(64/52) ≈ 0.9 dB higher.
 - **Nothing is cut off:** extra zeros are added internally to cover the channel delay.
 
-Output: the received samples and a `truth` struct with the packet start (including the filter's own delay), CFO, noise variance, path delays and path gains.
+Output: the received samples and a `truth` struct with the packet start (including the filter's own delay), CFO, noise variance, path delays, path gains and channel filter coefficients. The last two give the exact channel response. `tx_file` and `apply_channel` check their own settings on every call.
 
 ## Files
 

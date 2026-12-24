@@ -88,6 +88,27 @@ classdef tChannel < matlab.unittest.TestCase
             [~, truth] = apply_channel(t.x, default_config().ch, 1);
             t.verifyEqual(truth.packetStart, 108);
         end
+        function testInvalidSettingsRejected(t)
+            % Without this check, a NaN SNR silently turns the noise off.
+            ch = t.off(); ch.snrdB = NaN;
+            t.verifyError(@() apply_channel(t.x, ch, 1), 'ofdm:config:snrdB');
+            ch = t.off(); ch.padBefore = -1;
+            t.verifyError(@() apply_channel(t.x, ch, 1), 'ofdm:config:padBefore');
+        end
+        function testTruthRebuildsChannel(t)
+            ch = t.off();
+            [~, truth] = apply_channel(t.x, ch, 1);
+            t.verifyEqual(truth.filterCoefficients, 1);
+            ch.fading = 'tgn';
+            [rx, truth] = apply_channel(t.x, ch, 1);
+            padded = [zeros(100,1); t.x; zeros(100,1)];
+            padded(end+1:numel(rx)) = 0;
+            want = zeros(size(rx));
+            for p = 1:size(truth.pathGains,2)
+                want = want + truth.pathGains(:,p).*filter(truth.filterCoefficients(p,:),1,padded);
+            end
+            t.verifyEqual(rx, want, 'AbsTol', 1e-12);
+        end
         function testStaticAndCustomModes(t)
             ch = t.off(); ch.fading = 'static';
             rx = apply_channel(t.x, ch, 1);

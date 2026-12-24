@@ -1,6 +1,7 @@
 function packets = tx_file(txCfg)
 %TX_FILE Split a file into packets and modulate each one.
 %   The file is read as raw bytes, so any text encoding is preserved.
+validate_tx_config(txCfg);
 f = fopen(txCfg.inputFile, 'r');
 if f < 0
     error('ofdm:tx:fileNotFound', 'Cannot open input file "%s".', txCfg.inputFile);

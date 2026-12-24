@@ -59,6 +59,13 @@ classdef tTransmitter < matlab.unittest.TestCase
             cfg = t.fileConfig([], 100);
             t.verifyError(@() tx_file(cfg), 'ofdm:tx:emptyFile');
         end
+        function testInvalidSettingsRejected(t)
+            % Without this check, 2.5 bytes per packet silently loses text.
+            cfg = t.fileConfig(zeros(21,1), 2.5);
+            t.verifyError(@() tx_file(cfg), 'ofdm:config:payloadBytes');
+            cfg.payloadBytes = 10; cfg.scramblerSeed = zeros(1,7);
+            t.verifyError(@() tx_file(cfg), 'ofdm:config:scramblerSeed');
+        end
         function testPayloadSize(t)
             seed = [1 0 1 1 1 0 1];
             t.verifyError(@() tx_packet(zeros(4092,1,'uint8'),seed), 'ofdm:tx:payloadSize');
