@@ -1,6 +1,6 @@
 # Synchronized OFDM Receiver: Requirements and Acceptance Criteria
 
-CIE 478, Fall 2026. Sources: the project brief (`CIE_478_Project_Fall_2026.pdf`, cited as "brief §x") and IEEE Std 802.11a-1999 (`802.11a.pdf`, cited as "std x").
+CIE 478, Fall 2026. Sources: the project brief (`docs/CIE_478_Project_Fall_2026.pdf`, cited as "brief §x") and IEEE Std 802.11a-1999 (`docs/802.11a.pdf`, cited as "std x").
 
 **How to read the criteria**
 

@@ -17,6 +17,11 @@ classdef tConfig < matlab.unittest.TestCase
         limit = {1, 4091};
     end
     methods (Test)
+        function testDefaultInputFileFoundFromAnyFolder(t)
+            t.applyFixture(matlab.unittest.fixtures.WorkingFolderFixture);
+            cfg = default_config();
+            t.verifyTrue(isfile(cfg.tx.inputFile));
+        end
         function testDefaults(t)
             cfg = default_config();
             validate_config(cfg);

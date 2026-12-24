@@ -3,7 +3,8 @@ function cfg = default_config()
 %   Change any field, then call validate_config(cfg).
 
 % Transmitter
-cfg.tx.inputFile     = 'input.txt';
+projectRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+cfg.tx.inputFile     = fullfile(projectRoot,'data','input.txt');
 cfg.tx.payloadBytes  = 1000;              % text bytes per packet, 1-4091
 cfg.tx.scramblerSeed = [1 0 1 1 1 0 1];   % [x7 ... x1], not all zero
 

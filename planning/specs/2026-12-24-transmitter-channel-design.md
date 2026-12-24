@@ -4,7 +4,7 @@ Status: awaiting approval. Date: 2026-12-24. "std" means IEEE Std 802.11a-1999.
 
 ## Intent
 
-Send a text file through an IEEE 802.11a transmitter and a configurable indoor channel, and recover the same text at the receiver. This document covers the transmitter and channel. The receiver (Tasks 1–7 in `REQUIREMENTS.md`) gets its own design and is tested with the signals produced here.
+Send a text file through an IEEE 802.11a transmitter and a configurable indoor channel, and recover the same text at the receiver. This document covers the transmitter and channel. The receiver (Tasks 1–7 in `planning/REQUIREMENTS.md`) gets its own design and is tested with the signals produced here.
 
 **Goals**
 - The transmitted waveform follows the standard for 12 Mbit/s (QPSK, rate 1/2).
@@ -26,7 +26,7 @@ Send a text file through an IEEE 802.11a transmitter and a configurable indoor c
 
 | Field | Default | Meaning |
 |---|---|---|
-| `tx.inputFile` | `input.txt` | File read as raw bytes |
+| `tx.inputFile` | `data/input.txt` | File read as raw bytes |
 | `tx.payloadBytes` | 1000 | Text bytes per packet, integer 1–4091 |
 | `tx.scramblerSeed` | `[1 0 1 1 1 0 1]` | Non-zero 7-bit state (the std Annex G example) |
 | `ch.padBefore`, `ch.padAfter` | 100, 100 | Zero samples around the packet; `padBefore` is the timing offset |
@@ -86,10 +86,15 @@ Output: the received samples and a `truth` struct with the packet start (includi
 ## Files
 
 ```
-config/default_config.m
-tx/        one function per module above, plus tx_packet.m and tx_file.m
-channel/   apply_channel.m and one helper per fading mode
-tests/     matlab.unittest classes
+planning/          requirements, specs and plans
+docs/              project brief and the 802.11a standard (local copies)
+data/              input and output text files
+code/
+  setup_paths.m, run_tests.m
+  config/          defaults and checks
+  tx/              one function per module above, plus tx_packet.m and tx_file.m
+  channel/         apply_channel.m and one helper per fading mode
+  tests/           matlab.unittest classes
 ```
 
 ## Tests

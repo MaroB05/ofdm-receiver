@@ -5,8 +5,6 @@ classdef tEndToEnd < matlab.unittest.TestCase
     methods (Static)
         function cfg = config()
             cfg = default_config();
-            root = fileparts(fileparts(mfilename('fullpath')));
-            cfg.tx.inputFile = fullfile(root, 'input.txt');
         end
     end
     methods (Test)

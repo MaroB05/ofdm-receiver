@@ -8,7 +8,7 @@
 
 **Tech Stack:** MATLAB R2026a, Communications Toolbox, WLAN Toolbox (tests, and `wlanTGnChannel` in the channel), `matlab.unittest`.
 
-**Spec:** `docs/superpowers/specs/2026-12-24-transmitter-channel-design.md`
+**Spec:** `planning/specs/2026-12-24-transmitter-channel-design.md`
 
 ## Global Constraints
 
@@ -17,7 +17,7 @@
 - All bit, symbol and sample vectors are double column vectors. Bytes are `uint8` columns.
 - Errors use identifiers `ofdm:config:<field>` or `ofdm:tx:<reason>`.
 - Work on branch `feature/tx-channel`. Commit messages carry no Claude or co-author line.
-- Run tests from the repo root: `matlab -batch "run_tests('tName')"`, or `run_tests` for all. A failure gives a non-zero exit code.
+- Code paths in this plan are relative to `code/`; the sample text is `data/input.txt`. Run tests from `code/`: `matlab -batch "run_tests('tName')"`, or `run_tests` for all. A failure gives a non-zero exit code.
 - Standard's numbering is 0-based; MATLAB indices are 1-based.
 
 ## Review Focus
