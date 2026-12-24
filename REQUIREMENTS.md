@@ -58,13 +58,19 @@ The decision matrix is the largest single item. Record alternatives and measurem
 | STF | 10 × 16 = 160 samples | std 17.3.3 |
 | LTF | 32-sample guard + 2 × 64 = 160 samples | std 17.3.3 |
 | Ideal positions from packet start (0-based) | LTF guard 160, first LTF symbol 192, second 256, SIGNAL 320, DATA 400 | derived |
+| **Modulation and coding (decided)** | **QPSK, rate 1/2 (12 Mbit/s)**: 96 coded and 48 data bits per symbol; RATE bits 0101 | std Tables 78, 80 |
+| QPSK mapping | b0 → I, b1 → Q; 0 → −1, 1 → +1; scaled by 1/√2 | std Tables 81, 83 |
+| Convolutional code | constraint length 7, generators 133 and 171 (octal), output A first, no puncturing | std 17.3.5.5 |
+| Interleaver | block of 96 bits per symbol (s = 1) | std 17.3.5.6 |
+| Scrambler | x⁷ + x⁴ + 1; tail bits reset to zero after scrambling | std 17.3.5.4 |
 | IFFT mapping | carriers 1..26 → bins 1..26; −26..−1 → bins 38..63 | std Figure 109 |
 
 ## 3. Phase 0: Test signal generation (implied)
 
 Every test needs a signal with known ground truth, so this comes first.
 
-- [P] The transmitter reproduces the std Annex G worked example (36 Mbit/s, 100 octets) to its 3-decimal precision. Allow for Annex G's optional time windowing at section edges.
+- [P] The preamble, SIGNAL symbol and scrambler reproduce the std Annex G worked example to its printed precision. Allow for Annex G's optional time windowing at section edges.
+- [P] The QPSK rate 1/2 DATA path is checked against the standard's equations and tables, plus a noiseless round trip. Annex G's DATA symbols use 16-QAM rate 3/4, so they cannot be compared directly.
 - [P] The channel model applies integer timing offset, CFO, AWGN at a set SNR, and multipath, each switchable on its own.
 - [P] Measured SNR is within 0.1 dB of the requested value, with signal power measured over the packet only.
 - [P] Random seeds are fixed and results are repeatable.
@@ -146,12 +152,12 @@ Estimate Ĥ[k] = Y[k]/X[k] from the LTF, then equalize the data symbols.
 
 ### Task 7: Data recovery (brief §4.7)
 
-Demap subcarriers and Viterbi-decode, using the modulation and coding "defined for the project" (**never defined, G2**).
+Demap subcarriers and Viterbi-decode, using QPSK rate 1/2 (12 Mbit/s). See G2.
 
 - [ ] [B] Demapping and Viterbi decoding are implemented (library functions allowed) and tested by the group.
 - [ ] [B] Recovered bits match under ideal conditions. [P] Zero bit errors.
 - [ ] [B] Recovered bits are verified under the specified impairments. [P] Zero errors for noiseless impairment cases within the CFO range.
-- [ ] [P] Any deinterleaving, depuncturing and descrambling used is tested against std Annex G.
+- [ ] [P] Deinterleaving and descrambling each invert their transmitter counterparts, and descrambling is tested against std Annex G. No depuncturing is needed at rate 1/2.
 
 ## 5. Phase II: Integration and system tests
 
@@ -227,10 +233,10 @@ Demap subcarriers and Viterbi-decode, using the modulation and coding "defined f
 | # | Gap | Why it matters | Default until answered |
 |---|---|---|---|
 | G1 | No transmitter or channel simulator is mentioned, and no test data is supplied | Nothing can be tested without one | Write our own; validate against Annex G |
-| G2 | Task 7 uses the modulation, coding and data configuration "defined for the project", but none is defined | Sets the demapper, decoder and BER curve | QPSK, rate 1/2 (12 Mbit/s) first, then others if time allows |
+| G2 | **Decided:** QPSK rate 1/2. The brief refers to a configuration "defined for the project" but never selects one of the standard's eight rates | Sets the demapper, decoder and BER curve | 12 Mbit/s, one of the three mandatory rates (6, 12, 24; std 17.1). Confirm with the instructor that one rate is enough |
 | G3 | No numeric pass marks or SNR ranges | "Reliable" and "sufficient" are subjective | The [P] values in this document |
 | G4 | Multipath is needed in Tasks 5 and 6 but missing from the system tests | An AWGN-only system test barely exercises the equalizer | Add test 8 with a fixed channel shorter than the CP |
-| G5 | Unclear whether SIGNAL must be decoded and whether scrambling, interleaving and puncturing are in scope; the chain lists none of them | Changes the size of Task 7 | Keep the full frame; give the receiver the rate and length first, decode SIGNAL later |
+| G5 | Unclear whether SIGNAL must be decoded and whether scrambling and interleaving are in scope; the chain lists none of them | Changes the size of Task 7 | Keep the full frame; give the receiver the rate and length first, decode SIGNAL later |
 | G6 | No deadline, submission method, report length or discussion date | Planning | – |
 | G7 | No programming language or fixed-point tool is named, or whether HDL is expected | Affects everything | Software simulation only; language still to be chosen |
 
