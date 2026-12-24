@@ -48,6 +48,15 @@ The decision matrix is the largest single item. Record alternatives and measurem
 - [B] The code is modular, documented and supported by independent tests.
 - [B] Parameters the brief leaves out come from the standard.
 
+**Tools (decided): MATLAB**, developed on R2026a.
+
+| Use | Functions |
+|---|---|
+| Allowed library functions | `fft`/`ifft`, `convenc`, `vitdec`, `poly2trellis(7,[133 171])`, `qammod`/`qamdemod` |
+| Fixed-point | `fi`, `fimath` |
+| Transmitter cross-check, tests only | `wlanWaveformGenerator` with `wlanNonHTConfig('MCS',2)` (12 Mbit/s) |
+| **Not permitted in the receiver** | WLAN Toolbox synchronization and receiver functions, such as `wlanPacketDetect`, `wlanCoarseCFOEstimate`, `wlanFineCFOEstimate`, `wlanSymbolTimingEstimate` and `wlanNonHTDataRecover` |
+
 **Key parameters from the standard**
 
 | Parameter | Value | Source |
@@ -63,14 +72,14 @@ The decision matrix is the largest single item. Record alternatives and measurem
 | Convolutional code | constraint length 7, generators 133 and 171 (octal), output A first, no puncturing | std 17.3.5.5 |
 | Interleaver | block of 96 bits per symbol (s = 1) | std 17.3.5.6 |
 | Scrambler | x⁷ + x⁴ + 1; tail bits reset to zero after scrambling | std 17.3.5.4 |
-| IFFT mapping | carriers 1..26 → bins 1..26; −26..−1 → bins 38..63 | std Figure 109 |
+| IFFT mapping (0-based; add 1 in MATLAB) | carriers 1..26 → bins 1..26; −26..−1 → bins 38..63 | std Figure 109 |
 
 ## 3. Phase 0: Test signal generation (implied)
 
 Every test needs a signal with known ground truth, so this comes first.
 
 - [P] The preamble, SIGNAL symbol and scrambler reproduce the std Annex G worked example to its printed precision. Allow for Annex G's optional time windowing at section edges.
-- [P] The QPSK rate 1/2 DATA path is checked against the standard's equations and tables, plus a noiseless round trip. Annex G's DATA symbols use 16-QAM rate 3/4, so they cannot be compared directly.
+- [P] The QPSK rate 1/2 DATA path is checked against the standard's equations and tables, a noiseless round trip, and a WLAN Toolbox waveform with the same bits, scrambler seed and no windowing (after matching the amplitude scale). Annex G's DATA symbols use 16-QAM rate 3/4, so they cannot be compared directly.
 - [P] The channel model applies integer timing offset, CFO, AWGN at a set SNR, and multipath, each switchable on its own.
 - [P] Measured SNR is within 0.1 dB of the requested value, with signal power measured over the packet only.
 - [P] Random seeds are fixed and results are repeatable.
@@ -238,7 +247,7 @@ Demap subcarriers and Viterbi-decode, using QPSK rate 1/2 (12 Mbit/s). See G2.
 | G4 | Multipath is needed in Tasks 5 and 6 but missing from the system tests | An AWGN-only system test barely exercises the equalizer | Add test 8 with a fixed channel shorter than the CP |
 | G5 | Unclear whether SIGNAL must be decoded and whether scrambling and interleaving are in scope; the chain lists none of them | Changes the size of Task 7 | Keep the full frame; give the receiver the rate and length first, decode SIGNAL later |
 | G6 | No deadline, submission method, report length or discussion date | Planning | – |
-| G7 | No programming language or fixed-point tool is named, or whether HDL is expected | Affects everything | Software simulation only; language still to be chosen |
+| G7 | **Language decided:** MATLAB. Still open: whether HDL is expected for Phase III | Size of Phase III | MATLAB fixed-point simulation only |
 
 ### Technical points to settle in the design
 
