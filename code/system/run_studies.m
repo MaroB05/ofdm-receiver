@@ -1,5 +1,6 @@
 function run_studies(nTrials)
 %RUN_STUDIES Measurements behind the decision matrix and fixed-point section.
+%   The STF window and threshold are in run_window_study.
 if nargin < 1, nTrials = 200; end
 rng(5);
 o = rx_config();
@@ -7,22 +8,6 @@ o = rx_config();
 p = mean(abs(x).^2);
 awg = @(v, snr) v + sqrt(p/10^(snr/10)/2)*(randn(size(v)) + 1j*randn(size(v)));
 pad = [zeros(100,1); x; zeros(100,1)];
-
-fprintf('== STF: missed %% at 0 / 5 dB, false alarms per 1e6 noise samples\n');
-for L = [16 32 64]
-    for th = [0.4 0.5 0.6]
-        q = o;  q.L = L;  q.threshold = th;  miss = [0 0];  snr = [0 5];
-        for i = 1:2
-            for t = 1:nTrials
-                [f, d] = stf_detect(awg(pad,snr(i)), q);
-                miss(i) = miss(i) + ~(f && d > 101-L && d < 101+160);
-            end
-        end
-        fa = 0;
-        for t = 1:10, fa = fa + stf_detect(randn(1e5,1)+1j*randn(1e5,1), q); end
-        fprintf('L=%2d th=%.1f  miss %5.1f %5.1f   FA blocks %d/10\n', L, th, 100*miss/nTrials, fa);
-    end
-end
 
 fprintf('== Coarse CFO RMSE (Hz) at 5 dB vs window\n');
 for n = [32 64 96 128]
@@ -49,7 +34,7 @@ for t = 1:2
 end
 
 fprintf('== CP timing P(exact) at 5 dB vs symbols averaged\n');
-for n = [1 4 16]
+for n = [1 2 4 16]
     ok = 0;
     for t = 1:nTrials, ok = ok + (cp_timing(awg(pad,5), 421, n, 8) == 0); end
     fprintf('%2d symbols: %.2f\n', n, ok/nTrials);

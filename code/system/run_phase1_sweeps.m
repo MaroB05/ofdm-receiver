@@ -39,11 +39,11 @@ switch part
         fprintf('Missed %% (rows: threshold %s)\n', mat2str(th));  disp([snr; miss]);
         fprintf('th %.2f: P(M>th) %.2e theory %.2e, false alarms %d in %.2e samples\n', ...
             [tf; above/total; (1-tf).^(o.L-1); events; total*ones(size(tf))]);
-        blue = [0.68 0.83 0.98; 0.42 0.66 0.94; c(2,:); 0.10 0.35 0.68; 0.04 0.18 0.40];
+        blue = [0.68 0.83 0.98; c(2,:); 0.42 0.66 0.94; 0.10 0.35 0.68; 0.04 0.18 0.40];
         nexttile;  hold on;  grid on;
-        for j = 1:5, plot(snr, miss(j,:), '-o', 'Color',blue(j,:), 'LineWidth',2-0.5*(j~=3), 'MarkerFaceColor',blue(j,:), 'MarkerSize',4); end
+        for j = 1:5, plot(snr, miss(j,:), '-o', 'Color',blue(j,:), 'LineWidth',2-0.5*(j~=2), 'MarkerFaceColor',blue(j,:), 'MarkerSize',4); end
         xlabel('SNR per sample (dB)');  ylabel('Missed packets (%)');  title('Missed detections');
-        names = compose('%.1f', th);  names{3} = '0.4 (ours)';
+        names = compose('%.1f', th);  names{2} = '0.3 (ours)';
         lg = legend(names, 'Location','southoutside','Orientation','horizontal');  lg.Title.String = 'Threshold';
         nexttile;  k = events > 0;
         semilogy(tf, (1-tf).^(o.L-1), '--', 'Color',[.5 .5 .5], 'LineWidth',1.5);  hold on;  grid on;
@@ -88,13 +88,15 @@ switch part
         for j = 1:3, plot(snr, w(j,:), ['-' mark(j)], 'Color',col(j,:), 'LineWidth',2, 'MarkerFaceColor',col(j,:)); end
         ylim([0 100]);  xlabel('SNR per sample (dB)');  ylabel('Within 1 sample (%)');  title('CP timing under noise');
         legend({'1 symbol','4 symbols (ours)','16 symbols'}, 'Location','southoutside','Orientation','horizontal');
-        ch = default_config().ch;  ch.fading = 'tgn';  ch.snrdB = 20;  ch.cfoHz = 100e3;  late = nan(500,2);  models = {'Model-D','Model-F'};
+        ch = default_config().ch;  ch.fading = 'tgn';  ch.snrdB = 20;  ch.cfoHz = 100e3;  late = nan(500,2);  start = late;  models = {'Model-D','Model-F'};
         for m = 1:2
             ch.tgn.model = models{m};  bad = 0;
             for k = 1:500
                 [r, truth] = apply_channel(x, ch, k);  [~, ok, info] = ofdm_receive(r, o);  bad = bad + ~ok;
-                if ~isempty(info.ltf1), late(k,m) = info.ltf1 - (truth.packetStart + 192); end
+                if ~isempty(info.ltf1), late(k,m) = info.ltf1 - (truth.packetStart + 192);  start(k,m) = info.fftStart - (truth.packetStart + 192 - 16); end
             end
+            fprintf('%s: FFT start past the CP end: %.1f%% with LTF timing alone, %.1f%% with the CP correction; earliest start %d\n', ...
+                models{m}, 100*mean(late(:,m) > o.backoff), 100*mean(start(:,m) > 16), min(start(:,m)));
             fprintf('%s: failed %d/500, LTF timing min %d max %d, exact %.1f%%, more than %d late %.1f%%\n', models{m}, bad, ...
                 min(late(:,m)), max(late(:,m)), 100*mean(late(:,m)==0), o.backoff, 100*mean(late(:,m)>o.backoff));
         end

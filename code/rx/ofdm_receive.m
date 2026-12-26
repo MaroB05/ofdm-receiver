@@ -4,12 +4,9 @@ function [payload, crcOk, info] = ofdm_receive(rx, o)
 if nargin < 2, o = rx_config(); end
 payload = uint8([]);  crcOk = false;
 info = struct('status','no-detect', 'start',[], 'cfoCoarse',0, 'cfoFine',0, ...
-    'cfo',0, 'ltf1',[], 'cpOffset',[], 'H',[], 'data',[]);
-r = rx(:);
-if ~isempty(o.fx)                       % ideal AGC, then input quantizer
-    g = o.fx.agcRms / max(sqrt(mean(abs(r).^2)), eps);
-    r = fx_q(r*g, o.fx.in);
-end
+    'cfo',0, 'ltf1',[], 'cpOffset',[], 'fftStart',[], 'H',[], 'data',[]);
+r = fx_input(rx(:), o);
+advance = 0;
 if isempty(o.genie)
     [found, d] = stf_detect(r, o);                          % 1
     if ~found, return; end
@@ -24,14 +21,19 @@ if isempty(o.genie)
     info.cfoFine = fine_cfo(r1, ltf1, o);                   % 4
     info.cfo = info.cfoCoarse + info.cfoFine;
     r = compensate_cfo(r, info.cfo, o);
-    info.cpOffset = cp_timing(r, ltf1+128, 4, 8);           % 5 (check only)
+    info.cpOffset = cp_timing(r, ltf1+128, 4, 8, o);        % 5
+    % In fading the LTF peak can be late. If the CP says so, start the FFT
+    % earlier; never later, which could reach the next symbol.
+    advance = min(max(-info.cpOffset, 0), o.maxAdvance);
 else
     ltf1 = o.genie.packetStart + 192;
     info.cfo = o.genie.cfoHz;
     r = compensate_cfo(r, info.cfo, o);
 end
 info.ltf1 = ltf1;
-w = ltf1 - o.backoff;
+ltf1 = ltf1 - advance;                  % same shift for LTF, SIGNAL and data
+info.fftStart = ltf1 - o.backoff;       % FFT window of the first LTF symbol
+w = info.fftStart;
 if w < 1 || w + 207 > numel(r), info.status = 'no-ltf'; return; end
 info.H = channel_estimate(r, w);                            % 6-8
 Y1 = fft(r(w:w+63));  Y2 = fft(r(w+64:w+127));

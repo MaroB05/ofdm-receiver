@@ -142,7 +142,7 @@ Compute P_CP(d) over 16 samples at lag 64.
 
 - [ ] [B] Developed independently and tested with known symbol boundaries. [P] Noiseless peaks repeat every 80 samples.
 - [ ] [B] The timing metric is shown over the valid timing region.
-- [ ] [B] The effect of AWGN is evaluated. [P] Timing error distribution is reported for one symbol and for several averaged symbols.
+- [ ] [B] The effect of AWGN is evaluated. [P] Timing error distribution is reported for one symbol and for several averaged symbols; with 4 symbols, within 1 sample in ≥ 95% of packets at 5 dB.
 - [ ] [B] The effect of channel delay spread on the valid FFT window is investigated.
 - [ ] [B] Valid FFT window positions are determined and tested for the chosen channels, and their relationship to the CP and delay spread is explained.
 - [ ] [B] CP timing is not the only method used for initial packet timing.
@@ -174,7 +174,7 @@ Demap subcarriers and Viterbi-decode, using QPSK rate 1/2 (12 Mbit/s). See G2.
 
 - [ ] [B] The receiver follows the chain in brief §3.
 - [ ] [B] Each module works with the output of the one before it.
-- [ ] [B] Timing estimates are consistent across stages. [P] LTF and CP timing agree within the valid FFT window.
+- [ ] [B] Timing estimates are consistent across stages. [P] LTF and CP timing agree within 3 samples at 8 dB in AWGN.
 - [ ] [B] Coarse and fine CFO compensation work together.
 - [ ] [B] Channel estimation and equalization use correctly synchronized symbols.
 - [ ] [B] The receiver recovers the transmitted data.
@@ -257,7 +257,7 @@ Demap subcarriers and Viterbi-decode, using QPSK rate 1/2 (12 Mbit/s). See G2.
 | G9 | SNR is undefined: per sample, per subcarrier, or Eb/N0 | Per-sample SNR over the packet; state the conversion to Eb/N0 |
 | G10 | BER is undefined: before or after Viterbi, and how undetected packets count | Post-Viterbi payload BER, with packet loss reported separately |
 | G11 | The CFO range is written as "≤ 625 kHz", but at exactly ±625 kHz the sign is ambiguous, and noise near the edge causes wrap-around. A 1250 kHz error is beyond what Task 4 can correct | State a usable range with a margin; in test 7, expect occasional failures near the edge |
-| G12 | LTF and CP timing can disagree, and the brief does not say which wins | LTF sets the packet timing; CP only tracks or checks it |
+| G12 | LTF and CP timing can disagree, and the brief does not say which wins | LTF sets the packet timing; CP can only move the FFT earlier, by up to 3 samples |
 | G13 | The two LTF symbols are identical, so correlation gives two equal peaks | Pick the first using the 64-sample spacing, for example by summing both correlations |
 | G14 | False-alarm probability can be per sample or per noise-only packet | Report both, with the number of trials |
 | G15 | The zero-error confidence level is not given, and Viterbi errors come in bursts, so bits are not independent | 95%, with the assumption stated |

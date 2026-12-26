@@ -17,7 +17,9 @@ den = E1.*E2;
 M = zeros(size(den));
 ok = E1 > 1e-9 & E2 > 1e-9;                % safe for zero or very low energy
 M(ok) = abs(P(ok)).^2 ./ den(ok);
-above = ok & (abs(P).^2 > o.threshold*den); % hardware form: no division
+power = fx_fmt(real(P).^2 + imag(P).^2, o, 'sq');  % hardware form: no division
+limit = fx_fmt(fx_fmt(o.threshold, o, 'coef') * fx_fmt(den, o, 'sq'), o, 'sq');
+above = ok & (power > limit);
 run = filter(ones(o.nConsec,1), 1, double(above));
 k = find(run >= o.nConsec, 1);
 found = ~isempty(k);

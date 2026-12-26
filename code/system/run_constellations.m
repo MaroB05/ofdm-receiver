@@ -68,10 +68,11 @@ coarse = coarse_cfo(r(d+16:d+16+o.coarseLen+15), o);
 r1 = compensate_cfo(r, coarse, o);
 ltf = ltf_timing(r1, d+60, d+260, o);
 r2 = compensate_cfo(r, coarse + fine_cfo(r1, ltf, o), o);
-H = channel_estimate(r2, ltf - o.backoff);
+start = info.fftStart;                              % includes the CP timing correction
+H = channel_estimate(r2, start);
 K = tx.nSym;  Y = zeros(64, K+1);
 for k = 0:K                                         % SIGNAL symbol, then data
-    Y(:,k+1) = fft(r2(ltf + 144 + 80*k - o.backoff + (0:63)));
+    Y(:,k+1) = fft(r2(start + 144 + 80*k + (0:63)));
 end
 phi = pilot_phase(Y, H, o.tracking);  before = zeros(48,K);  after = before;
 for k = 1:K
