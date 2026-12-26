@@ -188,6 +188,15 @@ classdef tReceiver < matlab.unittest.TestCase
             t.verifyEqual(Xm.*cm, Xz.*cz, 'AbsTol', 1e-12);
             t.verifyTrue(all(abs(Xm) < abs(Xz)));
         end
+        function testKnownChannelReference(t)
+            % Without noise the LTF estimate must equal the true response.
+            for mode = {'none','static'}
+                ch = default_config().ch;  ch.fading = mode{1};  ch.snrdB = Inf;  ch.cfoHz = 0;
+                [r, truth] = apply_channel(tx_packet(uint8((1:100).'), [1 0 1 1 1 0 1]), ch, 1);
+                H = channel_estimate(r, truth.packetStart + 192 - 3);
+                t.verifyEqual(known_channel(truth, 3), H, 'AbsTol', 1e-12);
+            end
+        end
         function testQuantizer(t)
             t.verifyEqual(fx_q(2, [8 7]), 127/128);
             t.verifyEqual(fx_q(-2, [8 7]), -1);

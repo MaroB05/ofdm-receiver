@@ -12,5 +12,5 @@ fx.ang   = [W+4, W+1];  % CORDIC x, y and angle, range +/-4
 fx.nco   = 24;          % phase accumulator bits (1.2 Hz resolution)
 fx.lut   = 10;          % sine table address bits
 fx.cordic = 14;         % CORDIC iterations for the phase estimate
-fx.agcRms = 0.25;       % input scaled to this RMS (about 12 dB headroom)
+fx.agcRms = 0.25;       % input scaled to this RMS (clips 12 dB above; sq overflows from about +6 dB)
 end

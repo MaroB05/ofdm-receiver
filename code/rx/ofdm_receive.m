@@ -37,6 +37,7 @@ w = info.fftStart;
 if w < 1 || w + 207 > numel(r), info.status = 'no-ltf'; return; end
 info.H = channel_estimate(r, w);                            % 6-8
 Y1 = fft(r(w:w+63));  Y2 = fft(r(w+64:w+127));
+if o.knownChannel, info.H = known_channel(o.genie, o.backoff); end
 used = info.H ~= 0;
 noiseVar = mean(abs(Y1(used) - Y2(used)).^2) / 2;
 [payload, crcOk, info.data] = recover_data(r, ltf1, info.H, noiseVar, o);  % 9

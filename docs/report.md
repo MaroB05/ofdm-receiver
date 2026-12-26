@@ -1,6 +1,8 @@
 # Synchronized 802.11a OFDM Receiver
 
-CIE 478, Fall 2026. QPSK, rate 1/2 (12 Mbit/s), 20 MHz sampling, MATLAB R2026a.
+CIE 478 – Advanced Wireless Communication Systems, Fall 2026
+
+**Marwan Ragaa**, ID 202200776 · **Ahmed Essam**, ID 202301992
 
 **Contents:** [1 Summary](#1-summary) · [2 Architecture](#2-architecture) · [3 Algorithms](#3-algorithms) ·
 [4 Phase I tests](#4-phase-i-algorithm-tests) · [5 Integrated receiver](#5-phase-ii-integrated-receiver) ·
@@ -14,8 +16,10 @@ CIE 478, Fall 2026. QPSK, rate 1/2 (12 Mbit/s), 20 MHz sampling, MATLAB R2026a.
 - **Data** is error-free in every system test up to ±600 kHz, including multipath.
 - **BER** in AWGN is 4.5e-5 at 5 dB, with no errors in 1.6 million bits at 6 dB.
 - **12-bit fixed point** matches floating point in detection, timing, CFO and BER.
+- **Main loss:** estimating the channel costs about 2.4 dB. Synchronization costs almost nothing.
 
-SNR is per time sample throughout.
+The receiver is written in MATLAB R2026a and follows the IEEE 802.11a frame. All synchronization algorithms are our own code. SNR is per
+time sample throughout.
 
 ## 2 Architecture
 
@@ -39,6 +43,13 @@ flowchart LR
 | Data recovery | `recover_data.m`, `decode_symbols.m` | FFT starts 3 samples early, plus the CP timing correction |
 
 LTF correlation sets the packet timing. CP timing then refines the FFT position, but only towards an earlier start.
+
+| Signal parameter | Value |
+|---|---|
+| Sampling rate, FFT size, cyclic prefix | 20 MHz, 64, 16 samples |
+| Active subcarriers | 48 data and 4 pilots |
+| Modulation and coding | QPSK, rate 1/2 convolutional code, 12 Mbit/s |
+| Preamble | STF: 10 repetitions of 16 samples. LTF: 32-sample guard, then 2 symbols of 64 |
 
 ## 3 Algorithms
 
@@ -68,9 +79,29 @@ $$\hat H[k]=\frac{Y_1[k]+Y_2[k]}{2X[k]},\qquad \hat S[k]=\frac{Y[k]}{\hat H[k]}\
 
 φ is the common phase from the four pilots. Each soft bit is weighted by the squared channel magnitude before Viterbi decoding.
 
+**Inputs, outputs and limits.** Each algorithm is a separate module. The limits are the ones we observed in sections 4 to 6.
+
+| Module | Input | Output | Observed limits |
+|---|---|---|---|
+| STF detection | Received samples | Found or not, start index, M(d) | Unreliable below 2 dB; the start is approximate |
+| Coarse CFO | 112 STF samples | CFO in Hz | Wraps by 1250 kHz beyond ±625 kHz; usable to about ±600 kHz with noise |
+| CFO compensation | Samples, CFO | Corrected samples | Assumes a constant CFO during the packet |
+| LTF timing | Samples, search range | Start of the first LTF symbol | Follows the strongest path: up to 8 samples late in Model-F |
+| Fine CFO | Samples, LTF start | Remaining CFO in Hz | Range ±156.25 kHz, so it cannot repair a wrapped coarse estimate |
+| CP timing | Samples, expected boundary | Offset of −8 to 8 samples, metric | Needs averaging: 95% within 1 sample at 4 dB with 4 symbols |
+| Channel estimate | Two LTF symbols | 52 subcarrier gains | Its noise costs about 2.4 dB; assumes a fixed channel during the packet |
+| Equalizer and pilots | FFT output, gains | Symbols, weights | Assumes the remaining phase grows linearly |
+| Data recovery | Symbols, weights | Payload, CRC result | QPSK rate 1/2 only |
+
 ## 4 Phase I: algorithm tests
 
-Tests with known answers are in `code/tests`: `tReceiver` (19), `tNoise` (9), `tFixedPoint` (8) and `tSystem` (all cases of section 5.1).
+We tested at three levels, in this order:
+
+1. **Each algorithm alone,** with a signal whose timing, CFO and channel are known, so the expected output is known exactly.
+2. **Accuracy in noise,** over 300 to 1000 packets per point, or 10^8 samples for false alarms.
+3. **The complete receiver** (section 5), then again in fixed point on the same packets and noise (section 6).
+
+Tests with known answers are in `code/tests`: `tReceiver` (20), `tNoise` (9), `tFixedPoint` (8) and `tSystem` (all cases of section 5.1).
 All pass. As a check on the tests themselves, we planted 23 bugs in copies of the receiver, and the tests caught every one. Pass limits marked * are our own, because the brief gives none.
 
 | Algorithm | Condition | Expected | Result |
@@ -239,26 +270,35 @@ subcarrier differently. The equalizer removes that rotation, and the pilots remo
 
 ### 5.3 BER
 
-Conditions: AWGN, 100 kHz CFO, 200-byte packets; 200 packets per point up to 4 dB and 1000 above. "Perfect sync" is given the true
-timing and CFO but still estimates the channel.
+Conditions: AWGN, 100 kHz CFO, 200-byte packets; 200 packets per point up to 4 dB and 1000 above. Two reference curves use the same
+packets and noise. "Perfect sync" is given the true timing and CFO but still estimates the channel. "Known channel and sync" is also given
+the true channel.
 
 ![BER against SNR](ber.png)
 
 *Figure 11. BER after Viterbi decoding. Hollow points are 95% upper bounds where no error occurred.*
 
-| SNR (dB) | Bits | Bit errors | BER | Perfect sync BER | Fixed 12-bit errors | Fixed 12-bit BER | Packets lost |
-|---|---|---|---|---|---|---|---|
-| 2 | 318,400 | 42,626 | 1.3e-1 | 1.3e-1 | 42,541 | 1.3e-1 | 1 of 200 |
-| 3 | 320,000 | 6,515 | 2.0e-2 | 2.0e-2 | 6,471 | 2.0e-2 | 0 |
-| 4 | 320,000 | 699 | 2.2e-3 | 2.0e-3 | 697 | 2.2e-3 | 0 |
-| 5 | 1,600,000 | 72 | 4.5e-5 | 5.6e-5 | 72 | 4.5e-5 | 0 |
-| 6 | 1,600,000 | 0 | < 1.9e-6 | < 1.9e-6 | 0 | < 1.9e-6 | 0 |
-| 7 | 1,600,000 | 0 | < 1.9e-6 | < 1.9e-6 | 0 | < 1.9e-6 | 0 |
+| SNR (dB) | Bits | Bit errors | BER | Fixed 12-bit errors | Fixed 12-bit BER | Perfect sync BER | Known channel BER | Packets lost |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 291,200 | 91,857 | 3.2e-1 | 91,868 | 3.2e-1 | 3.2e-1 | 1.3e-2 | 18 of 200 |
+| 2 | 318,400 | 42,626 | 1.3e-1 | 42,541 | 1.3e-1 | 1.3e-1 | 4.6e-4 | 1 of 200 |
+| 3 | 320,000 | 6,515 | 2.0e-2 | 6,471 | 2.0e-2 | 2.0e-2 | 5.6e-5 | 0 |
+| 4 | 320,000 | 699 | 2.2e-3 | 697 | 2.2e-3 | 2.0e-3 | < 9.4e-6 | 0 |
+| 5 | 1,600,000 | 72 | 4.5e-5 | 72 | 4.5e-5 | 5.6e-5 | < 1.9e-6 | 0 |
+| 6 | 1,600,000 | 0 | < 1.9e-6 | 0 | < 1.9e-6 | < 1.9e-6 | < 1.9e-6 | 0 |
+| 7 | 1,600,000 | 0 | < 1.9e-6 | 0 | < 1.9e-6 | < 1.9e-6 | < 1.9e-6 | 0 |
 
-- **Synchronization costs almost nothing.** Only 1 of 200 packets was lost, at 2 dB. Lost packets are left out of the BER.
-- **Channel estimation is the main loss.** A separate check with a perfectly known channel gave 7e-4 at 2 dB, about 3 dB better. That
-  check is not part of the repository.
-- **Accuracy.** Viterbi errors come in bursts, so the 5 dB point and the bounds (3/N, which assumes independent bits) are approximate.
+The bit counts are for the receiver; lost packets are left out of them and of the BER. The references used 320,000 bits per point up to
+4 dB and 1,600,000 above.
+
+- **Synchronization costs almost nothing.** The receiver follows the perfect-sync curve. It loses packets only at 1 and 2 dB, where most
+  decoded packets contain errors anyway.
+- **Channel estimation is the main loss.** At a BER of 1e-3 it costs about 2.4 dB. Averaging two noisy LTF symbols explains about 1.8 dB
+  of that, because the estimate adds half of the noise power again.
+- **Accuracy.** Viterbi errors come in bursts, so the points with few errors and the bounds (3/N, which assumes independent bits) are
+  approximate.
+- **Packet length.** The receiver is given the length here and in section 5.1, so every packet has a known bit count. Reading it from the
+  SIGNAL field instead gave the same number of failed packets at every SNR from 1 to 5 dB (200 packets each).
 
 ## 6 Phase III: fixed point
 
@@ -278,7 +318,7 @@ Signed two's complement, round to nearest, saturate on overflow (`fx_config.m`).
 
 Fixed point covers the received samples, all correlations (STF, both CFO stages, LTF and CP), the detection decision, the CFO angle, the
 NCO and the CFO compensation. The FFT, channel estimate, equalizer, pilot fit and Viterbi decoder stay in floating point by choice.
-The input gain is ideal. None of 408,000 input values clipped at 4 dB.
+The input gain is ideal except in 6.5. None of 408,000 input values clipped at 4 dB.
 
 ### 6.2 Block sizes
 
@@ -323,7 +363,16 @@ removes. At 12 bits every stage is at least 28 dB better than a 20 dB channel.
 | Floating point | 36 / 7.6 / 0.2% | 100% | 97% | 1.9 kHz | 1.1e-3 | 17% |
 
 The last two columns use 60 packets. No setting gave a false alarm in 10^7 noise samples. From 8 bits upward every result is close to
-floating point, and below 6 bits CP timing and BER get worse. We use 12 bits to leave 4 bits (24 dB) for gain error.
+floating point, and below 6 bits CP timing and BER get worse. We use 12 bits to tolerate a weaker input (6.5).
+
+### 6.5 Input gain error
+
+![Packet failures against input gain error](fixed_gain.png)
+
+With 60 packets per point at 6 dB SNR, 8 bits decode every packet for gain errors from -18 to +3 dB, and 12 bits from -33 to +3 dB. For weak
+inputs the correlator products lose resolution. They scale with the square of the input, so 4 extra bits give about 12 dB of input range.
+At +6 dB, 75% of packets fail for both word lengths, although only 0.4% of input values clip: the squared-magnitude format (range ±512)
+saturates and LTF timing can pick the wrong symbol. Eight more integer bits there removed the failures in a 12-packet check; this change is not adopted.
 
 ## 7 Design decisions
 
@@ -341,7 +390,7 @@ The alternatives, weights and scores are in the [decision matrix](decision_matri
 
 ## 8 Limitations
 
-- Detection is unreliable below 2 dB, and very weak signals need gain control first. The gain is ideal; the optional AGC is not implemented.
+- Detection is unreliable below 2 dB, and very weak signals need gain control first. The optional AGC is not implemented, and the 12-bit receiver fails if the input is 6 dB too strong.
 - In long-delay fading the LTF timing can be more than 3 samples late, which lets in interference from the next symbol.
 - The CP timing correction removes only part of that error.
 - In fixed point, accumulators saturate on the final sum, not at each step.
@@ -360,6 +409,7 @@ Run from `code/` after `setup_paths`:
 | Figures 5, 7 | `run_phase1_plots(300)` |
 | System tests | `run_system_tests(100)` |
 | Figures 9, 10 | `run_constellations` |
-| Figure 11 | `run_ber(2:4, 3.2e5, 12)` for 2 to 4 dB, `run_ber(5:7, 1.6e6, 12)` for 5 to 7 dB; one call `run_ber(2:7, 1.6e6, 12)` draws all points |
+| Figure 11 | `run_ber(1:4, 3.2e5, 12)` for 1 to 4 dB, `run_ber(5:7, 1.6e6, 12)` for 5 to 7 dB; one call `run_ber(1:7, 1.6e6, 12)` draws all points |
+| Length from SIGNAL | `run_length_check` |
 | Figures 12, 13 and block sizes | `run_fixed_studies` |
 | Word length and decision matrix | `run_studies(300)` |

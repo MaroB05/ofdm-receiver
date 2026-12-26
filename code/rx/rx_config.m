@@ -12,4 +12,5 @@ o.tracking = 'fit';   % pilot phase: 'fit' | 'symbol'
 o.fx = [];           % [] = floating point, or fx_config(W)
 o.knownLength = [];  % PSDU length in bytes; [] = read it from SIGNAL
 o.genie = [];        % truth from apply_channel: bypass synchronisation (reference)
+o.knownChannel = false;  % with genie: also use the true channel (reference)
 end

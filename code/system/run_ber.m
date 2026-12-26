@@ -1,17 +1,18 @@
 function R = run_ber(snrs, maxBits, W)
-%RUN_BER BER vs SNR: full receiver, perfect-sync reference, and (if W is
-%   given) the fixed-point receiver on the same input samples and noise.
+%RUN_BER BER vs SNR: full receiver, perfect-sync reference, W-bit fixed point
+%   and known-channel reference, all on the same input samples and noise.
 if nargin < 1, snrs = 2:8; end
 if nargin < 2, maxBits = 1e6; end
 if nargin < 3, W = 12; end
 cfg = default_config();  ch = cfg.ch;
 ch.fading = 'none';  ch.cfoHz = 100e3;
-names = {'receiver','perfect sync', sprintf('fixed %d-bit', W)};
-o = {rx_config(), rx_config(), rx_config()};
+names = {'receiver','perfect sync', sprintf('fixed %d-bit', W), 'known channel and sync'};
+o = {rx_config(), rx_config(), rx_config(), rx_config()};
 o{2}.genie = true;  o{3}.fx = fx_config(W);
+o{4}.genie = true;  o{4}.knownChannel = true;
 R = struct('snr', snrs);
-R.bits = zeros(3,numel(snrs));  R.errors = R.bits;  R.lost = R.bits;
-for m = 1:3
+R.bits = zeros(4,numel(snrs));  R.errors = R.bits;  R.lost = R.bits;
+for m = 1:4
     for i = 1:numel(snrs)
         ch.snrdB = snrs(i);  k = 0;
         while k*1600 < maxBits && (R.errors(m,i) < 100 || k < 200)
@@ -28,7 +29,7 @@ end
 R.ber = R.errors ./ max(R.bits,1);
 zero = R.errors == 0;
 R.ber(zero) = 3 ./ max(R.bits(zero),1);      % 95% upper bound, not zero
-for m = 1:3
+for m = 1:4
     fprintf('--- %s ---\n SNR     bits  errors  lost   BER\n', names{m});
     for i = 1:numel(snrs)
         mark = ' ';  if R.errors(m,i) == 0, mark = '<'; end

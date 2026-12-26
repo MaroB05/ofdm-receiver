@@ -91,7 +91,7 @@ Everything the course brief (`docs/CIE_478_Project_Fall_2026.pdf`) requires, in 
 | | | **TASK 7: DATA RECOVERY** | | | | |
 | 7.1 | Build | Subcarrier demapping and Viterbi decoding | – | §4.7, p7 | Done | Pass † |
 | 7.2 | Build | Use the modulation and coding "defined for the project" and the standard | None named | §4.7, p7 | Done | QPSK, rate 1/2 |
-| 7.3 | Test | Complete receiver integrated and tested by the group | – | §4.7, p7 | Done | All receiver tests pass (37 in 4 classes) |
+| 7.3 | Test | Complete receiver integrated and tested by the group | – | §4.7, p7 | Done | All receiver tests pass (38 in 4 classes) |
 | 7.4 | Test | Recovered bits match under ideal conditions | – | §4.7, p7 | Done | Pass: 0 bit errors |
 | 7.5 | Test | Recovered bits verified under the specified impairments | – | §4.7, p7 | Done | Pass: 0 bit errors in 100 packets per case, up to ±600 kHz, and in multipath |
 | | | **PHASE II: INTEGRATION** | | | | |
@@ -112,9 +112,9 @@ Everything the course brief (`docs/CIE_478_Project_Fall_2026.pdf`) requires, in 
 | S8 | Report | For each test: conditions, expected behaviour, actual synchronization and data results, errors or limitations | – | §5.1, p7 | Done | In report section 5.1 |
 | | | **BER VS SNR** | | | | |
 | B1 | Report | BER vs SNR plot | – | §5.2, p8 | Done | Redrawn from MATLAB |
-| B2 | Report | Transmitted bits and bit errors at each SNR point | – | §5.2, p8 | Done | 318,400 to 1,600,000 bits per point; error counts in the report |
+| B2 | Report | Transmitted bits and bit errors at each SNR point | – | §5.2, p8 | Done | 291,200 to 1,600,000 bits per point; error counts in the report |
 | B3 | Report | Simulation conditions | – | §5.2, p8 | Done | – |
-| B4 | Report | Discussion of performance | – | §5.2, p8 | Done | Synchronization costs little; channel estimation costs about 3 dB † |
+| B4 | Report | Discussion of performance | – | §5.2, p8 | Done | Synchronization costs little; channel estimation costs about 2.4 dB, measured with `run_ber` |
 | B5 | Test | "Sufficient" bits for meaningful estimates | – | §5.2, p8 | Done | 72 errors in 1.6 million bits at 5 dB; none at 6 and 7 dB |
 | B6 | Report | With no errors, report a statistical upper bound, never exactly zero | Confidence level not given | §5.2, p8 | Done | 95% bound: below 1.9 × 10⁻⁶ at 6 and 7 dB |
 | | | **PHASE III: FIXED-POINT** | | | | |
@@ -130,7 +130,7 @@ Everything the course brief (`docs/CIE_478_Project_Fall_2026.pdf`) requires, in 
 | F10 | Test | Effects of quantization on intermediate results | – | §6, p8 | Done | At 12 bits every stage has at least 48 dB signal-to-quantization ratio; plotted |
 | F11 | Test | Effects of word length on synchronization accuracy and performance | – | §6, p8 | Done | 8 bits or more is close to floating point in detection, timing, CFO and BER; plotted |
 | F12 | Test | Compare with floating-point | – | §6, p8 | Done | 697 vs 699 bit errors at 4 dB, 72 vs 72 at 5 dB |
-| F13 | Report | Address quantization error, range and overflow, saturation, CFO accuracy, detection and timing, and final BER | 6 topics | §6, p8–9 | Done | All 6 topics in report section 6 |
+| F13 | Report | Address quantization error, range and overflow, saturation, CFO accuracy, detection and timing, and final BER | 6 topics | §6, p8–9 | Done | All 6 topics in the report's fixed-point section, plus input gain error: 12 bits works from -33 to +3 dB |
 | | | **DECISION MATRIX** | | | | |
 | M1 | Report | For each decision: problem, alternatives, criteria, their relative importance, selection, justification | 6 fields | §7, p9 | Done | All fields for 9 decisions; every choice is the top scorer. Agree the weights as a group |
 | M2 | Report | Decisions "such as" STF window and threshold, CFO, LTF timing, CP timing, equalizer, fixed-point formats | 6 suggested | §7, p9 | Done | All six covered |
@@ -141,7 +141,7 @@ Everything the course brief (`docs/CIE_478_Project_Fall_2026.pdf`) requires, in 
 | D3 | Submit | Integrated receiver test code and results | – | §8, p10 | Done | `tSystem`: all 11 cases pass their limits |
 | D4 | Submit | Fixed-point source code and evaluation results | – | §8, p10 | Done | `tFixedPoint`, results in report section 6 |
 | D5 | Submit | Completed decision matrix | – | §8, p10 | Done | See M1 |
-| D6 | Submit | Concise report: architecture, algorithms, test method, results, fixed-point evaluation and decisions, with equations, plots and tables | No length given | §8, p10 | Done | Rewritten with current results |
+| D6 | Submit | Concise report: architecture, algorithms, test method, results, fixed-point evaluation and decisions, with equations, plots and tables | No length given | §8, p10 | Done | All required parts, both names and IDs; also as `docs/report.pdf` |
 | D7 | Discussion | Be ready to demonstrate the receiver and explain your decisions | – | §8, p10 | – | – |
 | | | **BONUS: AGC (OPTIONAL)** | | | | |
 | X1 | Build | Separate module, before packet detection | – | §10, p11 | Skipped | Optional; we decided not to do it |

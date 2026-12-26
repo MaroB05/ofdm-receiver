@@ -1,11 +1,13 @@
-function run_fixed_studies(part)
+function run_fixed_studies(part, trials)
 %RUN_FIXED_STUDIES Fixed-point measurements; figures are saved in docs/.
 %   'stages': signal-to-quantization ratio at each receiver stage vs word length
 %   'sizes':  NCO bits, sine table size and CORDIC iterations, against analysis
 %   'sync':   detection, false alarms, timing and CFO accuracy vs word length
+%   'gain':   packet failures when the input gain is wrong, 8 and 12 bits (trials
+%             packets per point, 60 by default)
 %   Fixed and floating point always see the same packets and noise.
 if nargin < 1
-    for q = {'stages','sizes','sync'}, run_fixed_studies(q{1}); end
+    for q = {'stages','sizes','sync','gain'}, run_fixed_studies(q{1}); end
     return
 end
 s = RandStream('mt19937ar','Seed',50);  f = rx_config();
@@ -110,6 +112,35 @@ switch part
         xticks(v);  xticklabels(lab);  ylim([0 105]);  xlabel('Word length W (bits)');  ylabel('Packets (%)');  title('Timing');
         legend({'LTF exact, 0 dB','CP within 1 sample, 4 dB'}, 'Location','southoutside','Orientation','horizontal');
         exportgraphics(fig, fullfile(docs,'fixed_sync.png'), 'Resolution',150);  close(fig);
+    case 'gain'
+        if nargin < 2, trials = 60; end
+        W = [8 12];  G = -42:3:12;  snr = 6;
+        ch = default_config().ch;  ch.fading = 'none';  ch.cfoHz = 100e3;  ch.snrdB = snr;
+        fail = zeros(numel(W),numel(G));  clip = zeros(1,numel(G));  ref = 0;  total = 0;
+        for k = 1:trials
+            a = link_trial(ch, f, 200, k);  ref = ref + ~a.ok;
+            for i = 1:numel(W)
+                for j = 1:numel(G)
+                    o = f;  o.fx = fx_config(W(i));  o.fx.agcRms = o.fx.agcRms*10^(G(j)/20);
+                    a = link_trial(ch, o, 200, k);  fail(i,j) = fail(i,j) + ~a.ok;
+                end
+            end
+        end
+        [x, ~] = tx_packet(uint8(randi(s,[0 255],200,1)), [1 0 1 1 1 0 1]);
+        for k = 1:20                                    % share of I and Q values beyond full scale
+            r = apply_channel(x, ch, k);  v = [real(r); imag(r)]*0.25/sqrt(mean(abs(r).^2));  total = total + numel(v);
+            for j = 1:numel(G), clip(j) = clip(j) + sum(abs(v)*10^(G(j)/20) >= 1); end
+        end
+        fprintf('Failed packets of %d at %g dB SNR (floating point: %d)\n  gain dB  %s   clipped %%\n', trials, snr, ref, sprintf('  W=%-3d', W));
+        for j = 1:numel(G), fprintf('  %+7d  %s   %8.3f\n', G(j), sprintf('%7d', fail(:,j)), 100*clip(j)/total); end
+        fig = figure('Visible','off','Color','w','Position',[0 0 760 460]);  theme(fig,'light');  hold on;  grid on;
+        plot(G, 100*fail(1,:)/trials, '-s', 'Color',c(2,:), 'LineWidth',2, 'MarkerFaceColor',c(2,:));
+        plot(G, 100*fail(2,:)/trials, '-o', 'Color',c(1,:), 'LineWidth',2, 'MarkerFaceColor',c(1,:));
+        yline(100*ref/trials, '--', 'HandleVisibility','off');  xline(0, ':', 'HandleVisibility','off');
+        xticks(-42:6:12);  xlim([G(1) G(end)]);  ylim([0 100]);
+        xlabel('Input gain error (dB)');  ylabel('Failed packets (%)');  title(sprintf('Effect of input gain error, %g dB SNR', snr));
+        legend({'8 bits','12 bits'}, 'Location','southoutside','Orientation','horizontal');
+        exportgraphics(fig, fullfile(docs,'fixed_gain.png'), 'Resolution',150);  close(fig);
     otherwise
         error('ofdm:fixed:part', 'Unknown part "%s".', part);
 end

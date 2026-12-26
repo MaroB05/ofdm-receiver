@@ -166,8 +166,8 @@ QPSK. MMSE also needs a noise estimate.
 | 16 | 1.1e-3 | 17% | 5 | 5 | 1 | 3.8 |
 | Floating point | 1.1e-3 | 17% | – | – | – | – |
 
-**Selected: 12 bits.** 8 bits already perform like floating point with an ideal gain. The 4 extra bits (24 dB) cover gain error and
-signal changes, because the AGC is not implemented.
+**Selected: 12 bits.** 8 bits already perform like floating point with an ideal gain. The 4 extra bits extend the tolerance
+to a weak input from -18 to -33 dB (`run_fixed_studies('gain')`), which helps because the AGC is not implemented.
 
 ## 9. NCO, sine table and CORDIC sizes
 

@@ -1,0 +1,896 @@
+% Build: pdflatex report.tex (twice). Figures are the PNG files in this folder.
+\documentclass[conference,a4paper,10pt]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{url}
+\pdfinfo{/Title (Design and Evaluation of a Synchronized IEEE 802.11a OFDM Receiver) /Author (Marwan Ragaa, Ahmed Essam)}
+\newcommand{\e}[2]{\ensuremath{#1\times10^{#2}}}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\newcommand{\fs}{f_{\mathrm{s}}}
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{3.4pt}
+\setcounter{dbltopnumber}{3}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\hyphenation{op-tical semi-conduc-tor base-band}
+
+\begin{document}
+\title{Design and Evaluation of a Synchronized\\IEEE 802.11a OFDM Receiver}
+\author{\IEEEauthorblockN{Marwan Ragaa}
+\IEEEauthorblockA{202200776}
+\and
+\IEEEauthorblockN{Ahmed Essam}
+\IEEEauthorblockA{202301992}
+\thanks{Project report, CIE 478 Advanced Wireless Communication Systems, Fall 2026.}}
+\maketitle
+\thispagestyle{plain}
+\pagestyle{plain}
+
+\section{System Model and Architecture}\label{sec:arch}
+\subsection{Signal Model}
+The receiver processes orthogonal frequency division multiplexing (OFDM) packets with the IEEE 802.11a frame structure. Each packet begins
+with a short training field (STF) and a long training field (LTF), from which the receiver estimates the packet timing, the carrier
+frequency offset (CFO), and the channel response. The sampling rate is $\fs=20$~MHz. Each OFDM symbol contains $N_{\mathrm{FFT}}=64$ useful samples preceded by a cyclic prefix (CP) of $N_{\mathrm{CP}}=16$
+samples, and uses 48 data and 4 pilot subcarriers. The STF consists of ten repetitions of a 16-sample sequence. The LTF consists of a
+32-sample guard interval followed by two identical 64-sample symbols. Data are modulated with quadrature phase-shift keying (QPSK) and protected by a rate-1/2 convolutional code,
+which corresponds to 12~Mbit/s. The received signal is modelled as
+\begin{equation}
+r[n]=e^{j2\pi\Delta f n/\fs}\sum_{l}h[l]\,s[n-\theta-l]+w[n],
+\end{equation}
+where $s[n]$ is the transmitted packet, $\theta$ is the unknown timing offset, $h[l]$ is the channel impulse response, $\Delta f$ is the
+CFO, and $w[n]$ is complex additive white Gaussian noise (AWGN). The signal-to-noise ratio (SNR) is defined throughout as the average transmitted packet power divided by the noise power per
+time-domain sample.
+
+\subsection{Receiver Structure}
+The processing chain is shown in Fig.~\ref{fig:chain}, and the corresponding modules are summarized in Table~\ref{tab:modules}. The LTF
+correlation determines the packet timing. The CP correlation subsequently refines the position of the fast Fourier transform (FFT) window, but is permitted to move it only towards
+an earlier start. All synchronization algorithms were implemented without built-in synchronization functions.
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,>={Stealth[length=1.6mm]},node distance=3.4mm and 4mm,
+ b/.style={draw,minimum width=24mm,minimum height=6.6mm,align=center,inner sep=1.5pt}]
+\node[b](a){Received samples};\node[b,below=of a](c){STF detection};\node[b,below=of c](d){Coarse CFO};
+\node[b,below=of d](e){LTF timing};\node[b,below=of e](f){Fine CFO};\node[b,below=of f](g){CFO compensation};
+\node[b,right=16mm of a](h){CP removal, FFT};\node[b,below=of h](i){Channel estimation};\node[b,below=of i](j){Pilot phase};
+\node[b,below=of j](k){ZF equalizer};\node[b,below=of k](l){Soft Viterbi};\node[b,below=of l](m){Descrambler, CRC};
+\foreach \x/\y in {a/c,c/d,d/e,e/f,f/g,h/i,i/j,j/k,k/l,l/m}\draw[->](\x)--(\y);
+\draw[->](g.east)--++(5mm,0)|-(h.west);
+\node[b,below=5mm of g](n){CP timing};\draw[->](g)--(n);
+\draw[->,dashed](n.east)--++(10.5mm,0)|-([yshift=-1.8mm]h.west);
+\end{tikzpicture}
+\caption{Receiver processing chain. The dashed path carries the FFT window correction derived from CP timing.}
+\label{fig:chain}
+\end{figure}
+
+\begin{table*}[!t]
+\centering
+\caption{Receiver Modules: Interfaces, Settings, and Observed Limitations}\label{tab:modules}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{25mm}>{\raggedright\arraybackslash}p{29mm}>{\raggedright\arraybackslash}p{32mm}>{\raggedright\arraybackslash}p{33mm}>{\raggedright\arraybackslash}p{47mm}@{}}
+\toprule
+Module & Input & Output & Setting & Observed limitation\\
+\midrule
+\code{stf\_detect} & Received samples & Detection flag, start index, $M(d)$ & $L=32$, $\gamma=0.3$ for 16 consecutive samples & Unreliable below 2~dB; approximate start index\\
+\code{coarse\_cfo} & 112 STF samples & CFO estimate & 96 products & Aliases by 1250~kHz beyond $\pm625$~kHz; usable to about $\pm600$~kHz in noise\\
+\code{compensate\_cfo} & Samples, CFO & Corrected samples & NCO with sine table in fixed point & CFO assumed constant over the packet\\
+\code{ltf\_timing} & Samples, search range & First LTF symbol index & Search 60 to 260 samples after detection & Follows the strongest path; up to 8 samples late in Model-F\\
+\code{fine\_cfo} & Samples, LTF index & Residual CFO & 64 products & Range of $\pm156.25$~kHz; cannot correct an aliased coarse estimate\\
+\code{cp\_timing} & Samples, expected boundary & Offset, timing metric & 4 symbols, $\pm8$ samples & Requires averaging; 95\% within one sample at 4~dB\\
+\code{channel\_estimate} & Two LTF symbols & Gains of 52 subcarriers & Average of two symbols & Channel assumed constant over the packet\\
+\code{equalize\_symbol}, \code{pilot\_phase} & FFT output, channel gains & Symbols, reliability weights & ZF, linear phase fit & Residual phase assumed linear in time\\
+\code{recover\_data} & Symbols, weights & Payload, CRC result & FFT 3 samples early & One modulation and coding scheme\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Receiver Algorithms}\label{sec:alg}
+\subsection{Packet Detection}
+Detection exploits the STF period of $N=16$ samples. For a window of $L$ samples, the delayed autocorrelation and the normalized metric are
+\begin{align}
+P(d)&=\sum_{n=0}^{L-1}r[d+n+N]\,r^{*}[d+n],\\
+M(d)&=\frac{|P(d)|^{2}}{E_1(d)\,E_2(d)},
+\end{align}
+where $E_1(d)$ and $E_2(d)$ are the energies of the two windows. A packet is declared when $M(d)>\gamma$ for 16 consecutive samples. This
+condition responds to the correlation plateau rather than to an isolated peak. Windows with negligible energy are excluded, which prevents
+division by zero. For noise alone, treating the two windows as independent gives
+\begin{equation}
+\Pr\{M(d)>\gamma\}=(1-\gamma)^{L-1},\label{eq:fa}
+\end{equation}
+which guides the choice of threshold.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{sync_signals.png}
+\caption{Synchronization metrics for one packet at 10~dB with a CFO of 100~kHz: STF detection metric (left) and LTF timing metric (right).}
+\label{fig:signals}
+\end{figure*}
+
+\subsection{Carrier Frequency Offset Estimation}
+A CFO rotates samples separated by a fixed lag by a proportional phase. The coarse and fine estimates are
+\begin{align}
+\widehat{\Delta f}_{\mathrm{coarse}}&=\frac{\fs}{2\pi\cdot16}\arg P(d),\\
+\widehat{\Delta f}_{\mathrm{fine}}&=\frac{\fs}{2\pi\cdot64}\arg P_{\mathrm{LTF}}(d),
+\end{align}
+where $P_{\mathrm{LTF}}(d)$ is the 64-sample correlation between the two LTF symbols. The unambiguous ranges are $\pm625$~kHz and
+$\pm156.25$~kHz, respectively. The coarse stage provides range, whereas the longer lag of the fine stage provides accuracy.
+
+\begin{table*}[!t]
+\centering
+\caption{Independent Algorithm Tests}\label{tab:unit}
+\footnotesize
+\begin{tabular}{@{}llll@{}}
+\toprule
+Algorithm & Test condition & Expected result & Observed result\\
+\midrule
+STF detection & Noiseless packet; all-zero input & Detected; not detected & Pass\\
+ & 5~dB, 1000 packets & At most 1\% missed* & Pass\\
+ & $10^6$ noise samples & No detection* & Pass\\
+ & Isolated 24-sample STF segment & Rejected (no plateau) & Pass, 200 of 200\\
+Coarse CFO & 0, $-600$, $-100$, $+250$, $+600$~kHz, noiseless & Exact & Pass, error below $10^{-6}$~Hz\\
+ & $\pm700$~kHz (outside the range) & Alias by 1250~kHz & Pass, estimate of $\mp550$~kHz\\
+ & 10~dB, 500 packets & RMSE $\le10$~kHz* & Pass\\
+Coarse compensation & 200 and $\pm600$~kHz, noiseless & Negligible residual CFO & Pass, below 1~Hz\\
+LTF timing & Offset of 57 samples & Exact; second symbol 64 later & Pass\\
+ & 5~dB, 500 packets & Exact in $\ge99$\%* & Pass\\
+Fine CFO & 0, $+40$, $\pm150$~kHz, noiseless & Exact & Pass, error below $10^{-6}$~Hz\\
+ & Noise confined to the guard interval & No effect & Pass, error below 1~Hz\\
+ & 10~dB & Improves on coarse; RMSE $<3$~kHz* & Pass\\
+CP timing & Boundary displaced by 3 samples & Displacement recovered & Pass\\
+ & 5~dB, 500 packets & Within one sample in $\ge95$\%* & Pass\\
+LTF and CP timing & Integrated receiver, 8~dB, 200 packets & Agree within 3 samples* & Pass\\
+ & Stronger second path, 5 samples late & FFT advanced; packet decoded & Pass\\
+FFT window & Delays of 0, 3, 7, 12, and 16 samples & $17-D$ valid positions & Pass\\
+Channel estimate & Known three-path channel, noiseless & Exact & Pass, error below $10^{-10}$\\
+Equalizer & Multipath, noiseless; 20~dB & Matches transmitted; EVM $<15$\%* & Pass, EVM of 11\%\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!t]
+\centering
+\caption{Missed Packets (\%) and False-Alarm Probability}\label{tab:detection}
+\footnotesize
+\begin{tabular}{@{}lccccccl@{}}
+\toprule
+ & \multicolumn{6}{c}{SNR (dB)} & False alarms\\
+\cmidrule(lr){2-7}
+$\gamma$ & 0 & 1 & 2 & 3 & 4 & 5 & per sample\\
+\midrule
+0.2 & 1.9 & 0 & 0 & 0 & 0 & 0 & \e{2.7}{-6}\\
+\textbf{0.3} & 33 & 6.8 & 0.2 & 0 & 0 & 0 & \e{1}{-8} (one event)\\
+0.4 & 87 & 57 & 22 & 2.2 & 0 & 0 & $<\e{3}{-8}$\\
+0.5 & 99.5 & 95 & 82 & 39 & 7.0 & 0.2 & $<\e{3}{-8}$\\
+0.6 & 100 & 100 & 99 & 94 & 68 & 21 & $<\e{3}{-8}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{sweep_detection.png}
+\caption{Detection performance: missed packets, 1000 per point (left), and false alarms over $10^8$ noise samples (right).}
+\label{fig:detection}
+\end{figure*}
+
+\subsection{Packet and Symbol Timing}
+The received signal is cross-correlated with the known long training symbol. Because the LTF contains two identical symbols, a single
+correlation peak is ambiguous. The metric is therefore the sum of the correlation powers at $d$ and $d+64$, whose maximum occurs only at the
+first symbol.
+
+Symbol timing uses the similarity between the CP and the end of the same symbol:
+\begin{equation}
+P_{\mathrm{CP}}(d)=\sum_{n=0}^{15}r[d+n+64]\,r^{*}[d+n].
+\end{equation}
+The normalized metric is averaged over four symbols. If its maximum precedes the LTF estimate, the FFT window is advanced by the same amount,
+up to three samples. It is never delayed, since a late window could include samples of the next symbol.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{sweep_cfo.png}
+\caption{CFO estimation accuracy, 1000 packets per point: RMSE after each stage (left) and largest coarse error (right).}
+\label{fig:cfo}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{CFO Estimation Error (kHz)}\label{tab:cfo}
+\footnotesize
+\begin{tabular}{@{}cccc@{}}
+\toprule
+SNR (dB) & Coarse RMSE & Largest coarse & Fine RMSE\\
+\midrule
+0 & 16.6 & 84 & 7.8\\
+4 & 7.8 & 29 & 4.3\\
+10 & 3.0 & 11 & 2.0\\
+20 & 0.82 & 3.1 & 0.61\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{sweep_timing.png}
+\caption{Timing accuracy: CP timing in AWGN, 1000 packets per point (left), and LTF timing in TGn fading, 500 packets per model (right).}
+\label{fig:timing}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Timing in TGn Fading at 20 dB, 500 Packets per Model}\label{tab:fading}
+\footnotesize
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Model-D & Model-F\\
+\midrule
+LTF timing exact & 49\% & 52\%\\
+Largest LTF timing delay & 4 samples & 8 samples\\
+Late FFT windows, LTF timing only & 0.2\% & 5.6\%\\
+Late FFT windows, with CP correction & 0\% & 4.0\%\\
+Failed packets & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Channel Estimation and Equalization}
+Averaging the two received LTF symbols $Y_1[k]$ and $Y_2[k]$ gives the least-squares channel estimate, which is applied by a zero-forcing
+(ZF) equalizer:
+\begin{equation}
+\hat H[k]=\frac{Y_1[k]+Y_2[k]}{2X[k]},\qquad \hat S[k]=\frac{Y[k]}{\hat H[k]}\,e^{-j\phi},
+\end{equation}
+where $X[k]$ is the known training symbol and $\phi$ is the common phase error obtained from the four pilots by a linear fit over the packet.
+Each soft bit is weighted by $|\hat H[k]|^2$ before Viterbi decoding, so that unreliable subcarriers contribute less to the decision.
+
+\section{Verification Methodology}\label{sec:method}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{phase1_timing.png}
+\caption{Symbol timing: CP metric around a symbol boundary (left) and largest symbol error against the FFT start position (right).}
+\label{fig:window}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{channel_response.png}
+\caption{Estimated and true channel response at 20~dB. The static channel has path delays of 0, 3, and 7 samples and gains of 1, 0.5, and 0.25.}
+\label{fig:response}
+\end{figure*}
+
+Verification proceeded in three stages. First, each algorithm was tested in isolation using signals with known timing, CFO, and channel
+response, so that the correct output was known exactly. Second, the accuracy of each algorithm was measured in noise, using 300 to 1000 packets
+per operating point and $10^8$ noise samples for the false-alarm measurement. Third, the integrated receiver was evaluated under the required
+system-level conditions, and the fixed-point version was compared with the floating-point version on identical packets and noise realizations.
+
+The receiver tests are automated and comprise 20 deterministic and accuracy tests, 9 noise tests, 8 fixed-point tests, and one system-level
+test that covers all the cases in Section~\ref{sec:system}. All of these tests pass. To assess the sensitivity of the test suite, 23
+deliberate faults were introduced into separate copies of the receiver, including sign errors, incorrect timing references, and insufficient word lengths. Every fault caused at
+least one test to fail. Because the project specification does not define numerical acceptance limits, the limits marked with an asterisk in
+Table~\ref{tab:unit} were selected by the authors.
+
+\section{Evaluation of Individual Algorithms}\label{sec:phase1}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.86\textwidth]{phase1_channel.png}
+\caption{Channel estimation MSE in a three-path channel (left), EVM after equalization in AWGN (centre), and equalized symbols of one packet at 15~dB (right). 300 packets per point.}
+\label{fig:channel}
+\end{figure*}
+
+\begin{table}[!t]
+\centering
+\caption{Channel Estimation Error and Equalized EVM}\label{tab:channel}
+\footnotesize
+\begin{tabular}{@{}cccc@{}}
+\toprule
+SNR (dB) & MSE, one & MSE, average & EVM (\%)\\
+\midrule
+0 & 0.81 & 0.40 & Not measured\\
+5 & 0.26 & 0.13 & 71\\
+10 & 0.081 & 0.040 & 37\\
+15 & 0.026 & 0.013 & 20\\
+20 & 0.0081 & 0.0040 & 11\\
+25 & 0.0026 & 0.0013 & 6.4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.86\columnwidth]{sweep_equalizer.png}
+\caption{Bit error rate of ZF and MMSE equalization in static multipath. The curves coincide.}
+\label{fig:equalizer}
+\end{figure}
+
+Table~\ref{tab:unit} lists the test conditions, expected results, and observed results of the independent tests. The following subsections
+examine accuracy in noise and in multipath.
+
+\subsection{Packet Detection}
+Fig.~\ref{fig:signals} illustrates the two metrics for a single packet. The STF metric rises to a plateau, and the LTF metric has a unique
+maximum 192 samples after the start of the packet, as expected from the frame structure. Detection precedes the packet slightly
+because the correlation window extends forward in time.
+
+Missed-detection and false-alarm results are shown in Fig.~\ref{fig:detection} and Table~\ref{tab:detection}. Where no false alarm was
+observed, the 95\% upper confidence bound is reported. The measured probability that a single sample exceeds the threshold agrees closely
+with~\eqref{eq:fa} at the thresholds where enough events were observed. The selected threshold of 0.3 detects packets at an SNR approximately 1.5~dB lower than a threshold of 0.4. Its
+false-alarm rate remains low: one event was recorded in \e{2}{8} samples over two runs, equivalent to roughly one per 10~s of continuous
+noise.
+
+\subsection{Carrier Frequency Offset}
+The estimators were evaluated with known timing and a CFO drawn at random within $\pm500$~kHz. As shown in Fig.~\ref{fig:cfo} and
+Table~\ref{tab:cfo}, the fine stage reduces the root-mean-square error (RMSE) at every SNR. The largest coarse error observed, 84~kHz at 0~dB, remains within the
+156.25~kHz range of the fine estimator, which confirms that the two stages are compatible.
+
+\subsection{Packet and Symbol Timing}
+LTF timing was exact in all 300 packets tested at each of 0~dB and 5~dB. CP timing with four symbols was within one sample in 69, 95, 99, and
+100\% of packets at 0, 4, 6, and 10~dB, respectively (Fig.~\ref{fig:timing}).
+
+In fading, the LTF maximum follows the strongest path, which may arrive after the first. Table~\ref{tab:fading} reports the
+consequences for two TGn channel models. An FFT window is classed as late if it extends into the next symbol. The CP-based correction
+reduced the proportion of late windows in Model-F from 5.6\% to 4.0\%, but did not eliminate them. It produced no measurable
+change in the packet error rate for the fading models examined.
+
+\begin{table*}[!t]
+\centering
+\caption{System-Level Test Results (Timing Error in Samples)}\label{tab:system}
+\footnotesize
+\begin{tabular}{@{}lllcccc@{}}
+\toprule
+Test & Conditions & Expected behaviour & CFO RMSE & Timing error & PER & BER\\
+\midrule
+1. Ideal channel & No impairment & No errors & $<1$~Hz & 0 & 0 & 0\\
+2. AWGN & 8~dB & No packet failures & 2.8~kHz & 0 & 0 & 0\\
+3. Timing offset & 537 samples & No errors & $<1$~Hz & 0 & 0 & 0\\
+4. CFO & $+200$~kHz & No errors & $<1$~Hz & 0 & 0 & 0\\
+5. Timing and CFO & 537 samples, $-310$~kHz & No errors & $<1$~Hz & 0 & 0 & 0\\
+6. AWGN, timing, and CFO & 8~dB, 537 samples, $-310$~kHz & No packet failures & 2.4~kHz & 0 & 0 & 0\\
+7a. CFO near the limit & $\pm600$~kHz, 10~dB & No packet failures & 2.1--2.2~kHz & 0 & 0 & 0\\
+7b. CFO near the limit & $+620$~kHz, 10~dB & Occasional aliasing & 331~kHz & $-15$ to 15 & 0.07 & \e{3.5}{-2}\\
+7c. CFO at the limit & $+625$~kHz, 10~dB & Frequent aliasing & 830~kHz & $-24$ to 15 & 0.44 & \e{2.2}{-1}\\
+8. Multipath & Static, $+100$~kHz, noiseless & No errors & $<1$~Hz & 0 & 0 & 0\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.6\textwidth]{constellation_tx_rx.png}
+\caption{Transmitted and received constellations, one packet per condition. In the noiseless cases the received symbols coincide with the
+transmitted symbols and lie beneath the markers.}
+\label{fig:txrx}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.9\textwidth]{constellation_steps.png}
+\caption{Constellation after each receiver stage for four channel conditions.}
+\label{fig:steps}
+\end{figure*}
+
+\subsection{Cyclic Prefix, Delay Spread, and FFT Window}
+A path delayed by $D$ samples spreads the previous symbol into the first $D$ samples of the CP. Let the FFT window begin $s$ samples after the
+start of the CP. If $s<D$, the window contains part of the previous symbol and inter-symbol interference (ISI) results. If $s>16$, it extends into the next symbol. The
+window is free of ISI only when
+\begin{equation}
+D\le s\le16,
+\end{equation}
+which leaves $17-D$ valid positions, and none when $D>16$. Fig.~\ref{fig:window} confirms this relationship for delays of 3, 7, and 12
+samples. Within the valid region, an early start introduces only a linear phase across the subcarriers. This phase is also present in the
+channel estimate and is therefore removed by the equalizer.
+
+The receiver uses $s=13$, which tolerates delays of up to 13 samples under exact timing and accommodates LTF estimates up to three samples
+late. When the CP correction is applied, $s$ may decrease to 10, which still accommodates a delay of 10 samples. Fine CFO estimation is
+unaffected, since its correlation begins at the first LTF symbol as specified.
+
+\subsection{Channel Estimation and Equalization}
+Fig.~\ref{fig:response} compares the estimated and true channel responses for one packet at 20~dB. The mean squared error (MSE) and the error
+vector magnitude (EVM) of the equalized symbols are given in Fig.~\ref{fig:channel} and Table~\ref{tab:channel}. Averaging the two LTF symbols
+halves the MSE, as expected for independent noise.
+
+ZF and minimum mean squared error (MMSE) equalization were compared in static multipath using 150 packets of 200~bytes per point
+(Fig.~\ref{fig:equalizer}). The two methods produced identical numbers of bit errors from 1 to 5~dB. For QPSK, MMSE equalization only scales each symbol by a
+positive real factor, which the corresponding reliability weight cancels. ZF was therefore selected, as it does not require a
+noise estimate.
+
+\section{Integrated Receiver}\label{sec:phase2}
+\subsection{System-Level Tests}\label{sec:system}
+\begin{table*}[!t]
+\centering
+\caption{Bit Error Rate in AWGN}\label{tab:ber}
+\footnotesize
+\begin{tabular}{@{}crrcrcccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Receiver, floating point} & \multicolumn{2}{c}{Receiver, 12-bit} & Perfect sync. & Known channel & \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+SNR (dB) & Bits & Errors & BER & Errors & BER & BER & BER & Packets lost\\
+\midrule
+1 & 291,200 & 91,857 & \e{3.2}{-1} & 91,868 & \e{3.2}{-1} & \e{3.2}{-1} & \e{1.3}{-2} & 18 of 200\\
+2 & 318,400 & 42,626 & \e{1.3}{-1} & 42,541 & \e{1.3}{-1} & \e{1.3}{-1} & \e{4.6}{-4} & 1 of 200\\
+3 & 320,000 & 6,515 & \e{2.0}{-2} & 6,471 & \e{2.0}{-2} & \e{2.0}{-2} & \e{5.6}{-5} & 0\\
+4 & 320,000 & 699 & \e{2.2}{-3} & 697 & \e{2.2}{-3} & \e{2.0}{-3} & $<\e{9.4}{-6}$ & 0\\
+5 & 1,600,000 & 72 & \e{4.5}{-5} & 72 & \e{4.5}{-5} & \e{5.6}{-5} & $<\e{1.9}{-6}$ & 0\\
+6 & 1,600,000 & 0 & $<\e{1.9}{-6}$ & 0 & $<\e{1.9}{-6}$ & $<\e{1.9}{-6}$ & $<\e{1.9}{-6}$ & 0\\
+7 & 1,600,000 & 0 & $<\e{1.9}{-6}$ & 0 & $<\e{1.9}{-6}$ & $<\e{1.9}{-6}$ & $<\e{1.9}{-6}$ & 0\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{ber.png}
+\caption{BER after Viterbi decoding. Hollow markers denote 95\% upper bounds where no error was observed.}
+\label{fig:ber}
+\end{figure}
+
+The integrated receiver was evaluated with 100 packets of 100~bytes per condition. The packet error rate (PER) is the proportion of packets
+that fail the cyclic redundancy check (CRC). The acceptance limits were zero failures and exact timing without noise, at most 1\% packet
+failures with noise, and a CFO RMSE of at most 3~kHz at 10~dB and 3.8~kHz at 8~dB. Separate limits apply to the two cases above 600~kHz, where failures are expected.
+All cases in Table~\ref{tab:system} satisfied their limits.
+
+Data recovery was error-free for all offsets up to $\pm600$~kHz. Closer to the theoretical limit of 625~kHz, noise moves the phase of the
+coarse correlation beyond $\pm\pi$. The resulting estimate is in error by 1250~kHz, which the fine stage cannot correct. The usable range is
+consequently about $\pm600$~kHz.
+
+\begin{table}[!t]
+\centering
+\caption{Fixed-Point Formats for $W=12$}\label{tab:formats}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{29mm}l>{\raggedright\arraybackslash}p{37mm}@{}}
+\toprule
+Signal & Format & Justification\\
+\midrule
+Samples, LTF reference, sine table, threshold & $[12,11]$ & 62~dB signal-to-quantization ratio\\
+Correlator products & $[16,14]$ & Range of $\pm2$\\
+Accumulators & $[20,11]$ & Range of $\pm256$; 96 products sum to about 6 at an input RMS of 0.25\\
+Squared magnitudes, energy products & $[32,22]$ & Range of $\pm512$\\
+CP metric & $[12,11]$ & Ratio between 0 and 1\\
+CORDIC $x$, $y$, and angle & $[16,13]$ & Range of $\pm4$ covers $\pm\pi$ and the CORDIC gain\\
+NCO phase & 24 bits & Frequency error below 1~Hz\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{Accuracy of the CFO Blocks}\label{tab:sizes}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Block and size & Predicted & Measured & Selected\\
+\midrule
+CORDIC, 10 iterations & -- & 430~Hz & \\
+CORDIC, 12 iterations & -- & 153~Hz & \\
+CORDIC, 14 iterations & -- & 83~Hz & $\checkmark$\\
+CORDIC, 16 iterations & -- & 83~Hz & \\
+\midrule
+Sine table, 8 bits & 43~dB & 43.0~dB & \\
+Sine table, 10 bits & 55~dB & 54.7~dB & $\checkmark$\\
+Sine table, 12 bits & 67~dB & 63.9~dB & \\
+\midrule
+NCO phase, 20 bits & 9.5~Hz & -- & \\
+NCO phase, 24 bits & 0.6~Hz & -- & $\checkmark$\\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}
+\parbox{0.95\columnwidth}{\footnotesize CORDIC values are the largest coarse CFO error. NCO values follow from the phase resolution.}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fixed_stages.png}
+\caption{Signal-to-quantization ratio at each receiver stage against word length.}
+\label{fig:stages}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Signal-to-Quantization Ratio (dB)}\label{tab:stages}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Stage & $W=4$ & $W=8$ & $W=12$ & $W=16$\\
+\midrule
+Input samples & 14 & 38 & 62 & 86\\
+STF correlation & 24 & 49 & 73 & 97\\
+CFO-corrected samples & 11 & 35 & 48 & 49\\
+LTF correlation & 30 & 51 & 75 & 80\\
+Channel estimate & 15 & 39 & 49 & 49\\
+Equalized symbols & 11 & 34 & 53 & 55\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Constellation Analysis}
+Fig.~\ref{fig:txrx} compares the transmitted and received constellations for nine conditions, and Fig.~\ref{fig:steps} shows the constellation
+after each processing stage. Before synchronization, the symbols form an unstructured cloud. After timing and CFO correction they lie on a
+ring, because the early FFT window rotates each subcarrier by a different phase. Equalization removes this rotation, and pilot tracking
+removes the remaining phase drift caused by residual CFO.
+
+\subsection{Bit Error Rate}
+The bit error rate (BER) was measured in AWGN with a CFO of 100~kHz and packets of 200~bytes, using 200 packets per point up to 4~dB and 1000 packets
+above. Two references were evaluated on the same packets and noise. The \emph{perfect synchronization} reference uses the true timing and CFO
+but estimates the channel. The \emph{known channel} reference additionally uses the true channel response. When no error was observed, the
+95\% upper confidence bound $3/N_{\mathrm{b}}$ is reported, where $N_{\mathrm{b}}$ is the number of bits tested. The results are given in
+Fig.~\ref{fig:ber} and Table~\ref{tab:ber}.
+
+The receiver follows the perfect-synchronization curve, which indicates that synchronization errors contribute negligibly to the BER. Packets
+were lost only at 1 and 2~dB, where most decoded packets also contain errors. These packets are excluded from the BER and are reported
+separately.
+
+Channel estimation is the dominant loss. At a BER of $10^{-3}$, the perfect-synchronization reference requires approximately 2.4~dB more SNR
+than the known-channel reference. Averaging two LTF symbols leaves an estimation error with half the noise power of a data symbol, which
+increases the effective noise by a factor of 1.5 and accounts for approximately 1.8~dB of this loss.
+
+Two qualifications apply. First, Viterbi errors occur in bursts, whereas the confidence bound assumes independent errors. Points with few
+errors are therefore approximate. Second, the packet length was supplied to the receiver in these tests and in Section~\ref{sec:system}, so that the number of bits was known for every packet.
+Decoding the length from the SIGNAL field instead gave the same number of failed packets at each SNR from 1 to 5~dB, with 200 packets
+per point.
+
+\section{Fixed-Point Implementation}\label{sec:fixed}
+\subsection{Numerical Formats}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.8\textwidth]{fixed_sync.png}
+\caption{Effect of word length on packet detection (left) and timing (right), 500 packets per point.}
+\label{fig:fxsync}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\caption{Effect of Word Length on Synchronization and Data Recovery}\label{tab:fxsync}
+\footnotesize
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Missed packets (\%)} & LTF exact & CP within one & CFO RMSE & BER & Failed packets\\
+\cmidrule(lr){2-4}
+$W$ & 0~dB & 1~dB & 2~dB & 0~dB & sample, 4~dB & 10~dB & 4~dB & 4~dB\\
+\midrule
+4 & 20 & 4.0 & 0 & 100\% & 67\% & 3.2~kHz & \e{1.6}{-2} & 73\%\\
+5 & 44 & 9.2 & 1.2 & 100\% & 91\% & 2.4~kHz & \e{2.7}{-3} & 27\%\\
+6 & 42 & 9.8 & 0.4 & 100\% & 97\% & 2.5~kHz & \e{1.2}{-3} & 18\%\\
+8 & 35 & 7.6 & 0.4 & 100\% & 98\% & 2.0~kHz & \e{1.2}{-3} & 18\%\\
+\textbf{12} & 36 & 7.6 & 0.2 & 100\% & 98\% & 1.9~kHz & \e{1.1}{-3} & 17\%\\
+16 & 36 & 7.6 & 0.2 & 100\% & 98\% & 1.9~kHz & \e{1.1}{-3} & 17\%\\
+Floating point & 36 & 7.6 & 0.2 & 100\% & 97\% & 1.9~kHz & \e{1.1}{-3} & 17\%\\
+\bottomrule
+\end{tabular}
+
+\vspace{1mm}
+{\footnotesize Synchronization results are based on 500 packets per point. BER and packet failures are based on 60 packets.}
+\end{table*}
+
+\begin{table}[!t]
+\centering
+\caption{Summary of Design Decisions}\label{tab:decisions}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{22mm}>{\raggedright\arraybackslash}p{25mm}>{\raggedright\arraybackslash}p{31mm}@{}}
+\toprule
+Decision & Selection (score) & Highest-scoring alternative\\
+\midrule
+STF window, threshold & $L=32$, $\gamma=0.3$ (4.8) & $L=64$, $\gamma=0.3$ (4.1)\\
+Coarse CFO window & 96 products (4.0) & 64 or 128 products (3.8)\\
+LTF timing & Two-symbol sum (4.8) & None meets the requirement\\
+CP averaging & 4 symbols (3.3) & 1 or 2 symbols (2.2)\\
+Use of CP timing & Advance by up to 3 samples (5.0) & No correction (3.8)\\
+Equalizer & ZF (4.4) & MMSE (3.6)\\
+Pilot tracking & Linear fit (4.6) & Per-symbol phase (2.6)\\
+Word length & 12 bits (4.4) & 8 bits (4.1)\\
+CFO block sizes & 14 iterations, 10 bits, 24 bits & Selected by limits\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The fixed-point receiver uses signed two's complement representation with rounding to the nearest value and saturation on overflow. The
+formats are listed in Table~\ref{tab:formats}, where $[W,F]$ denotes a word of $W$ bits with $F$ fractional bits. Fixed-point arithmetic covers the
+received samples, the STF, CFO, LTF, and CP correlations, the detection decision, CFO phase estimation by the CORDIC
+algorithm, and CFO compensation by a numerically controlled oscillator (NCO). The FFT, channel estimation, equalization, pilot
+tracking, and Viterbi decoding remain in floating point. Except in Section~\ref{sec:gain}, an ideal input gain is assumed. None of the 408,000 input values examined at 4~dB
+saturated.
+
+\subsection{Dimensioning of the CFO Blocks}
+Table~\ref{tab:sizes} compares the measured and predicted accuracy of the three CFO blocks. The CORDIC error decreases with each iteration until the
+angle word becomes the limiting factor at 14 iterations. For a sine table with $b$ address bits, uniform phase quantization predicts a
+signal-to-error ratio of $6.02b-5.2$~dB, which agrees with the measurements at 8 and 10 bits. At 12 address bits, the 12-bit samples
+limit the result. The largest frequency error of the NCO is half of one phase step, $\fs/2^{b+1}$.
+
+\subsection{Quantization Error at Intermediate Stages}
+Fig.~\ref{fig:stages} and Table~\ref{tab:stages} report the signal-to-quantization ratio at six points in the receiver, measured over 50
+packets at 20~dB against a reference without quantization. Each additional bit improves the ratio by approximately 6~dB until the sine table dominates
+near 49~dB. Part of the sine-table error is a constant phase, which the equalizer removes. For $W=12$, quantization noise at every stage is at
+least 28~dB below the channel noise at an SNR of 20~dB.
+
+\subsection{Effect of Word Length on Receiver Performance}
+The effect of word length on detection, timing, CFO accuracy, and BER is shown in Fig.~\ref{fig:fxsync} and Table~\ref{tab:fxsync}. LTF timing was
+exact at 0~dB for every word length tested, and no configuration produced a false alarm in $10^7$ noise samples. For $W\ge8$, all results are
+close to those obtained in floating point. For $W<6$, CP timing and BER degrade. The selected word length of 12~bits
+provides additional tolerance to a weak input, as shown in Section~\ref{sec:gain}. The bit errors in Table~\ref{tab:ber} show close agreement between the 12-bit and floating-point
+receivers at every SNR.
+
+\subsection{Sensitivity to Input Gain Error}\label{sec:gain}
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fixed_gain.png}
+\caption{Packet failures against input gain error at 6~dB, 60 packets per point. The curves coincide from $-18$~dB upwards. Floating point
+produced no failures.}
+\label{fig:gain}
+\end{figure}
+
+Because automatic gain control was not implemented, the effect of an incorrect input level was measured directly. The input was scaled away from its
+nominal RMS of 0.25 in steps of 3~dB, and the same packets were decoded with 8 and 12~bits. As shown in Fig.~\ref{fig:gain}, the
+8-bit receiver decoded every packet for gain errors from $-18$ to $+3$~dB, and the 12-bit receiver from $-33$ to $+3$~dB.
+
+For a weak input, the correlator products are the limiting factor. Their magnitude is proportional to the square of the input, so four additional
+bits, or 24~dB of product resolution, correspond to approximately 12~dB of input level. This agrees with the measured improvement to within the
+step size. For a strong input, the word length has no influence. At $+6$~dB only 0.4\% of the input values saturate, yet 75\% of the packets
+fail. The cause is the squared-magnitude format, whose range of $\pm512$ is independent of $W$. Both LTF correlation peaks saturate at the same value, and the timing estimate
+can then be in error by one 64-sample symbol. Extending this format by eight integer bits removed all failures in a check of 12 packets at
+$+6$~dB. The extension was not adopted in the results reported here.
+
+\section{Design Decisions}\label{sec:design}
+Each major decision followed the same procedure. The problem was stated, mandatory requirements were defined, alternatives that failed a
+requirement were eliminated, and the remainder were scored against weighted criteria. Table~\ref{tab:decisions} summarizes the outcomes, and
+Appendix~\ref{app:matrix} gives the complete analysis.
+
+\section{Limitations}
+Several limitations should be considered when interpreting these results. Detection is unreliable below 2~dB. Automatic gain
+control was not implemented, and the 12-bit receiver fails when the input level exceeds its nominal value by 6~dB. In channels with long delay spread, the LTF estimate can be more than three
+samples late, and the CP-based correction removes only part of this error. In the fixed-point model, accumulators saturate on the final sum
+rather than at each addition. Sampling clock offset was not modelled, and the receiver processes one packet per buffer at a single data rate.
+
+\section{Conclusion}
+A synchronized OFDM receiver based on IEEE 802.11a was designed, verified, and evaluated in floating-point and fixed-point arithmetic.
+All independent and system-level tests met their acceptance limits. In AWGN, the BER of the receiver closely follows that of
+a reference with ideal timing and frequency knowledge, which shows that synchronization is not the limiting factor. The principal loss of
+2.4~dB arises from channel estimation. A word length of 8~bits is sufficient to approach floating-point performance under ideal gain, and
+12~bits were selected to tolerate a weaker input. Further work should address automatic gain control, improved channel estimation through smoothing
+across subcarriers, and first-path detection in channels with long delay spread.
+
+\appendices
+\section{Engineering Decision Matrix}\label{app:matrix}
+Alternatives are scored from 1 (poor) to 5 (good) on each criterion. The criterion weights, shown in parentheses in the table headings, sum to
+one, and the total is the weighted sum of the scores. Alternatives that fail a mandatory requirement are not eligible for selection. The weights,
+requirements, and scores represent the engineering judgement of the authors. The selected alternative is shown in bold.
+
+\subsection{STF Window Length and Threshold}
+\emph{Problem:} Packets should be detected at the lowest SNR at which they can be decoded, without frequent triggering on noise.
+\emph{Requirement:} Fewer than one false alarm per second of noise, or \e{5}{-8} per sample, at 95\% confidence.
+
+Table~\ref{tab:a1a} applies this requirement using $10^8$ noise samples per configuration. For $L=32$ and $\gamma=0.3$, a second run of $10^8$ samples produced one event, which gives an
+upper bound of \e{2.4}{-8} over both runs. Table~\ref{tab:a1b} scores the eligible alternatives. Packet failures are measured in the
+complete receiver using 600 short packets, since a missed packet is significant only if it could otherwise have been decoded.
+
+\begin{table}[!h]
+\centering
+\caption{False Alarms; Missed Packets at 2 and 3 dB}\label{tab:a1a}
+\footnotesize
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$\gamma$ & $L=16$ & $L=32$ & $L=64$\\
+\midrule
+0.2 & 7536 (fails) & 302 (fails) & 0; 0\%, 0\%\\
+0.3 & 155 (fails) & 0; 0.3\%, 0\% & 0; 1.0\%, 0\%\\
+0.4 & 0; 7.2\%, 0.7\% & 0; 19\%, 2.0\% & 0; 42\%, 6.2\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[!h]
+\centering
+\caption{STF Window Length and Threshold}\label{tab:a1b}
+\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & Failed & RMSE & Failures & CFO & Cost & \\
+$L$, $\gamma$ & 2~dB & 3~dB & (0.5) & (0.3) & (0.2) & Total\\
+\midrule
+16, 0.4 & 67.7\% & 11.2~kHz & 3 & 3 & 5 & 3.4\\
+\textbf{32, 0.3} & 63.7\% & 9.7~kHz & 5 & 5 & 4 & \textbf{4.8}\\
+32, 0.4 & 72.7\% & 11.8~kHz & 2 & 3 & 4 & 2.7\\
+64, 0.2 & 63.3\% & 12.1~kHz & 5 & 2 & 2 & 3.5\\
+64, 0.3 & 64.3\% & 10.2~kHz & 5 & 4 & 2 & 4.1\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} The selected configuration combines a low failure rate with the smallest coarse CFO error and moderate cost. At 4~dB all
+alternatives gave the same packet failure rate. The configuration $L=64$, $\gamma=0.4$ was not scored because of its high miss rate.
+
+\subsection{Coarse CFO Window}
+\emph{Problem:} The estimate should be accurate while its window remains within the STF, even when detection is late.
+\emph{Requirement:} Largest error well within the 156.25~kHz range of the fine stage. All alternatives satisfy this requirement.
+
+\begin{table}[!h]
+\centering
+\caption{Coarse CFO Window}\label{tab:a2}
+\footnotesize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & RMSE & Latest & Accuracy & Tolerance & \\
+Products & 5~dB & detection & (0.6) & (0.4) & Total\\
+\midrule
+32 & 15.6~kHz & 97 samples & 2 & 5 & 3.2\\
+64 & 8.9~kHz & 65 samples & 3 & 5 & 3.8\\
+\textbf{96} & 6.4~kHz & 33 samples & 4 & 4 & \textbf{4.0}\\
+128 & 5.0~kHz & 1 sample & 5 & 2 & 3.8\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} The choice of 96 products is the most accurate alternative that still tolerates a substantial detection delay.
+
+\subsection{LTF Timing Method}
+\emph{Problem:} The first of two identical LTF symbols must be identified.
+\emph{Requirement:} Exact timing in at least 99\% of packets at 5~dB.
+
+\begin{table}[!h]
+\centering
+\caption{LTF Timing Method}\label{tab:a3}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & Exact, & Accuracy & Cost & \\
+Method & 0 / 5~dB & (0.8) & (0.2) & Total\\
+\midrule
+Single peak (fails) & 53 / 55\% & 2 & 5 & 2.6\\
+Normalized single peak (fails) & 57 / 52\% & 2 & 3 & 2.2\\
+\textbf{Sum at $d$ and $d+64$} & 100 / 100\% & 5 & 4 & \textbf{4.8}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} A single peak cannot distinguish between the two symbols, whereas the sum is maximized only at the first.
+
+\subsection{Number of Symbols in CP Timing}
+\emph{Problem:} Averaging reduces noise, but short packets contain few symbols.
+\emph{Requirement:} Applicable to the shortest standard frame, a 14-byte acknowledgement, which occupies four symbols including SIGNAL at 12~Mbit/s.
+
+\begin{table}[!h]
+\centering
+\caption{Number of Symbols in CP Timing}\label{tab:a4}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Symbols & Exact, 5~dB & Accuracy (0.7) & Delay (0.3) & Total\\
+\midrule
+1 & 58\% & 1 & 5 & 2.2\\
+2 & 53\% & 1 & 5 & 2.2\\
+\textbf{4} & 87\% & 3 & 4 & \textbf{3.3}\\
+16 (fails) & 100\% & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} Four symbols is the largest number available in an acknowledgement frame. The difference between one and two symbols is within
+the measurement uncertainty.
+
+\subsection{Use of the CP Timing Estimate}
+\emph{Problem:} In fading, the LTF maximum can follow a late path. CP timing responds to all paths but is noisier.
+\emph{Requirement:} The FFT window must not be moved later, since it could then reach the next symbol.
+
+\begin{table}[!h]
+\centering
+\caption{Use of the CP Timing Estimate (Model-F, 20 dB)}\label{tab:a5}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & Late & Benefit & Risk & \\
+Rule & windows & (0.6) & (0.4) & Total\\
+\midrule
+No correction & 5.6\% & 3 & 5 & 3.8\\
+\textbf{Advance by up to 3 samples} & 4.0\% & 5 & 5 & \textbf{5.0}\\
+Follow CP timing fully (fails) & -- & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} The selected rule reduces the number of late windows without risk of moving the window later. The benefit is small: over
+four fading models with 400 packets per point, no rule changed the number of failed packets measurably.
+
+\subsection{Equalizer}
+\emph{Problem:} The channel response must be removed from each subcarrier before decoding. No mandatory requirement was imposed.
+
+\begin{table}[!h]
+\centering
+\caption{Equalizer (Static Multipath, 2 dB)}\label{tab:a6}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & BER & BER (0.6) & Simplicity (0.4) & Total\\
+\midrule
+\textbf{Weighted ZF} & \e{5.4}{-2} & 4 & 5 & \textbf{4.4}\\
+MMSE & \e{5.4}{-2} & 4 & 3 & 3.6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} The decoder inputs are identical for QPSK, and MMSE additionally requires a noise estimate.
+
+\subsection{Pilot Phase Tracking}
+\emph{Problem:} The residual CFO rotates the symbols progressively during the packet. No mandatory requirement was imposed.
+
+\begin{table}[!h]
+\centering
+\caption{Pilot Phase Tracking (AWGN, 5 dB, 60 Packets)}\label{tab:a7}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Method & BER & BER (0.8) & Simplicity (0.2) & Total\\
+\midrule
+Per symbol & \e{3.1}{-3} & 2 & 5 & 2.6\\
+\textbf{Linear fit} & No errors & 5 & 3 & \textbf{4.6}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} The linear fit averages the pilot noise over the packet. It assumes a constant residual CFO and a slowly varying channel.
+
+\subsection{Fixed-Point Word Length}
+\emph{Problem:} The smallest word length that preserves detection, timing, and BER should be used.
+\emph{Requirement:} Packet failures at 4~dB no more than five percentage points above floating point.
+
+\begin{table}[!h]
+\centering
+\caption{Fixed-Point Word Length (AWGN, 4 dB, 60 Packets)}\label{tab:a8}
+\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & & Failed & Perf. & Margin & Cost & \\
+$W$ & BER & packets & (0.4) & (0.3) & (0.3) & Total\\
+\midrule
+4 (fails) & \e{1.6}{-2} & 73\% & 1 & 1 & 5 & 2.2\\
+8 & \e{1.2}{-3} & 18\% & 5 & 3 & 4 & 4.1\\
+\textbf{12} & \e{1.1}{-3} & 17\% & 5 & 5 & 3 & \textbf{4.4}\\
+16 & \e{1.1}{-3} & 17\% & 5 & 5 & 1 & 3.8\\
+Floating point & \e{1.1}{-3} & 17\% & -- & -- & -- & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\emph{Justification:} A word length of 8~bits is close to floating-point performance under ideal gain. The four additional bits extend
+the tolerance to a weak input from $-18$ to $-33$~dB (Fig.~\ref{fig:gain}), which is useful because automatic gain control is not implemented.
+
+\subsection{CORDIC, Sine Table, and NCO}
+\emph{Problem:} None of the CFO blocks should limit the receiver. For reference, channel noise at 20~dB produces a CFO error of about 600~Hz.
+\emph{Requirements:} A CORDIC contribution below 100~Hz, a sine-table signal-to-error ratio of at least 50~dB, and an NCO frequency error below
+1~Hz. \emph{Justification:} From Table~\ref{tab:sizes}, the smallest sizes tested that satisfy these limits are 14 iterations, 10 address bits, and
+24 phase bits. Additional CORDIC iterations give no improvement, and a 12-bit table requires four times the memory.
+
+\section{Reproducibility}\label{app:repro}
+All results were obtained in MATLAB R2026a. The scripts in Table~\ref{tab:repro} are run from the \code{code} directory after
+\code{setup\_paths}.
+
+\begin{table}[!t]
+\centering
+\caption{Scripts Used to Generate the Results}\label{tab:repro}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{35mm}>{\raggedright\arraybackslash}p{45mm}@{}}
+\toprule
+Result & Command\\
+\midrule
+Automated tests & \code{run\_tests}\\
+Figs.~\ref{fig:signals}, \ref{fig:response} & \code{run\_signal\_plots}\\
+Figs.~\ref{fig:detection}--\ref{fig:timing}, \ref{fig:equalizer} & \code{run\_phase1\_sweeps}\\
+Figs.~\ref{fig:window}, \ref{fig:channel} & \code{run\_phase1\_plots(300)}\\
+Table~\ref{tab:system} & \code{run\_system\_tests(100)}\\
+Figs.~\ref{fig:txrx}, \ref{fig:steps} & \code{run\_constellations}\\
+Fig.~\ref{fig:ber}, up to 4~dB & \code{run\_ber(1:4,3.2e5,12)}\\
+Fig.~\ref{fig:ber}, above 4~dB & \code{run\_ber(5:7,1.6e6,12)}\\
+SIGNAL length check & \code{run\_length\_check}\\
+Figs.~\ref{fig:stages}--\ref{fig:gain}; Table~\ref{tab:sizes} & \code{run\_fixed\_studies}\\
+Tables~\ref{tab:a5}, \ref{tab:a6} & \code{run\_phase1\_sweeps}\\
+Tables~\ref{tab:a1a}, \ref{tab:a1b} & \code{run\_window\_study}\\
+Tables~\ref{tab:a2}--\ref{tab:a4}, \ref{tab:a7}, \ref{tab:a8} & \code{run\_studies(300)}\\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{document}
