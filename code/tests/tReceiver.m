@@ -53,6 +53,31 @@ classdef tReceiver < matlab.unittest.TestCase
             [~, ok] = ofdm_receive(y, o);
             t.verifyTrue(ok);
         end
+        function testFineCfoIgnoresGuardInterval(t)
+            % Brief 4.4: the correlation starts at the first LTF symbol, not in the
+            % guard interval, so noise in the guard must not change the estimate.
+            s = RandStream('mt19937ar','Seed',6);
+            x = tx_packet(uint8((1:100).'), [1 0 1 1 1 0 1]);
+            x(161:192) = 0.08*(randn(s,32,1) + 1j*randn(s,32,1));
+            y = [zeros(100,1); x; zeros(100,1)];
+            y = y .* exp(2j*pi*100e3*(0:numel(y)-1).'/20e6);
+            [~, ~, info] = ofdm_receive(y);
+            t.verifyEqual(info.ltf1, 293);
+            t.verifyEqual(info.cfo, 100e3, 'AbsTol', 1);
+        end
+        function testFadingPacketFailures(t)
+            % Starting fine CFO in the guard interval lost 7 of these same
+            % 100 TGn Model-D packets at 10 dB. Allow two more.
+            baseline = 7;
+            ch = default_config().ch;
+            ch.fading = 'tgn';  ch.tgn.model = 'Model-D';  ch.cfoHz = 100e3;  ch.snrdB = 10;
+            failed = 0;
+            for k = 1:100
+                r = link_trial(ch, rx_config(), 100, k);
+                failed = failed + ~r.ok;
+            end
+            t.verifyLessThanOrEqual(failed, baseline + 2);
+        end
         function testQuantizer(t)
             t.verifyEqual(fx_q(2, [8 7]), 127/128);
             t.verifyEqual(fx_q(-2, [8 7]), -1);

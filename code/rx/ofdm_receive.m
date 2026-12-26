@@ -21,7 +21,7 @@ if isempty(o.genie)
     ltf1 = ltf_timing(r1, d+60, d+260, o);                  % 3
     info.status = 'no-ltf';
     if isempty(ltf1), return; end
-    info.cfoFine = fine_cfo(r1, ltf1 - o.backoff, o);       % 4
+    info.cfoFine = fine_cfo(r1, ltf1, o);                   % 4
     info.cfo = info.cfoCoarse + info.cfoFine;
     r = compensate_cfo(r, info.cfo, o);
     info.cpOffset = cp_timing(r, ltf1+128, 4, 8);           % 5 (check only)
