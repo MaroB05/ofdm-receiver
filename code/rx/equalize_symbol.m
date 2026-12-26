@@ -6,9 +6,9 @@ Y = Y(data) * exp(-1j*phi);
 H = H(data);
 g = max(abs(H).^2, 1e-20);
 if strcmp(method, 'mmse')
-    X = conj(H).*Y ./ (g + noiseVar);
+    csi = g + noiseVar;
 else
-    X = conj(H).*Y ./ g;
+    csi = g;
 end
-csi = g;                       % reliability weight for the Viterbi decoder
+X = conj(H).*Y ./ csi;         % csi: reliability weight for the Viterbi decoder
 end

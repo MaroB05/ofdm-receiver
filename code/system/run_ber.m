@@ -36,7 +36,5 @@ for m = 1:3
             R.lost(m,i), mark, R.ber(m,i));
     end
 end
-figure;  semilogy(snrs, R.ber.', 'o-');  grid on;  legend(names);
-xlabel('SNR per sample (dB)');  ylabel('BER after Viterbi');
-title('12 Mbit/s, AWGN, CFO 100 kHz (hollow bound where no errors)');
+plot_ber(R, W);
 end
